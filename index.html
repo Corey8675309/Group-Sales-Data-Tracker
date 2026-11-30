@@ -499,6 +499,9 @@
   .cal-chip { font-family: var(--font-body); font-size: 11px; padding: 2px 6px; border-radius: 3px; cursor: pointer; border-left: 3px solid var(--evc); background: color-mix(in srgb, var(--evc) 16%, var(--paper)); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cal-cancelled { opacity: 0.55; }
   .cal-note.plain { color: var(--steel); }
+  .cal-summary { display: none; flex-shrink: 0; flex-wrap: wrap; gap: 6px 20px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--paper-2); font-family: var(--font-body); font-size: 12px; color: var(--steel); }
+  .cal-sum-item b { color: var(--ink); }
+  .cal-sum-warn { color: var(--clr-orange); }
   .cal-filter-note { font-family: var(--font-body); font-size: 11px; font-weight: 600; color: var(--teal); }
   .cal-jump { font-family: var(--font-body); font-size: 12px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); }
   .cal-jump:focus { outline: none; border-color: var(--teal); }
@@ -870,6 +873,7 @@
         <div class="cal-note" id="cal-note"></div>
       </div>
       <div class="cal-body" id="cal-body"></div>
+      <div class="cal-summary" id="cal-summary"></div>
     </div>
 
     <div class="fall-scenery" aria-hidden="true">
@@ -2502,9 +2506,10 @@
     return new Date(p[0], p[1] - 1, p[2]);
   }
 
-  function startOfWeekMonday(d) {
+  // Weeks run Sunday to Saturday.
+  function startOfWeek(d) {
     const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+    x.setDate(x.getDate() - x.getDay());
     return x;
   }
 
@@ -2515,9 +2520,9 @@
   const CAL_STATUSES = ['Booked', 'Paid', 'Cancelled'];
   const CAL_PX_PER_HOUR = 48;
   const CAL_MAX_SIDE_BY_SIDE = 3; // more trips than this happening at once collapse into one card
-  const CAL_DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const CAL_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const CAL_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  let calWeekStart = startOfWeekMonday(new Date());
+  let calWeekStart = startOfWeek(new Date());
   let calDayKey = null; // 'YYYY-MM-DD' while a single day is open, null for the week view
 
   function calRound(n) { return Math.round(n * 10) / 10; }
@@ -2556,6 +2561,7 @@
   // and a reminder when the sidebar's Location chips are narrowing the calendar.
   function calSyncHeader() {
     el('cal-back').style.display = calDayKey ? '' : 'none';
+    el('cal-summary').style.display = 'none';
     el('cal-jump').value = calDayKey || dateKey(calWeekStart);
     const locs = Array.from(filters.Location);
     el('cal-filter-note').textContent = locs.length ? 'Location: ' + locs.join(', ') : '';
@@ -2731,6 +2737,47 @@
     el('cal-body').innerHTML = html;
   }
 
+  // Add-on fields are free text. Anything typed that isn't a "no" counts as doing it.
+  function calIsYes(v) {
+    const s = String(v === null || v === undefined ? '' : v).trim().toLowerCase();
+    if (!s) return false;
+    if (/^(no|nope|none|n\/a|na|n|false|0|-)$/.test(s)) return false;
+    if (/^(no|not)\b/.test(s)) return false;
+    return true;
+  }
+
+  // At-a-glance totals for the day, counting only trips that are still coming (not Cancelled).
+  function calDaySummaryHtml(recs) {
+    const active = recs.filter(r => r.Status !== 'Cancelled');
+    if (!active.length) return '';
+    let students = 0;
+    let chaperones = 0;
+    let missing = 0;
+    active.forEach(r => {
+      const s = parseInt(r.FT_NumStudents, 10);
+      const c = parseInt(r.FT_NumChaperones, 10);
+      if (isNaN(s) && isNaN(c)) missing++;
+      if (!isNaN(s)) students += s;
+      if (!isNaN(c)) chaperones += c;
+    });
+    const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+    const parts = [];
+    parts.push('<span class="cal-sum-item"><b>' + plural(active.length, 'group', 'groups') + '</b></span>');
+    parts.push('<span class="cal-sum-item">Headcount <b>' + (students + chaperones) + '</b>'
+      + ((students || chaperones) ? ' (' + students + ' students, ' + chaperones + ' chaperones)' : '') + '</span>');
+    if (missing) {
+      parts.push('<span class="cal-sum-item cal-sum-warn">' + (missing === 1 ? '1 group has' : missing + ' groups have') + ' no headcount entered</span>');
+    }
+    [['FT_IMAX', 'doing IMAX'], ['FT_Lunch', 'with lunch'], ['FT_Classes', 'in classes']].forEach(pair => {
+      const who = active.filter(r => calIsYes(r[pair[0]]));
+      if (who.length) {
+        parts.push('<span class="cal-sum-item" title="' + escapeHtml(who.map(r => r.GuestName || 'Untitled').join('\n')) + '">'
+          + '<b>' + who.length + '</b> group' + (who.length === 1 ? '' : 's') + ' ' + pair[1] + '</span>');
+      }
+    });
+    return parts.join(' ');
+  }
+
   // One day on its own: a row per trip on a shared time axis, with the full school name.
   function renderCalendarDay() {
     const d = parseCalKey(calDayKey);
@@ -2786,6 +2833,9 @@
     html += '</div>';
     el('cal-body').innerHTML = html;
     el('cal-body').scrollTop = 0;
+    const summary = calDaySummaryHtml(evs.map(e => e.rec).concat(day.allDay.map(e => e.rec)));
+    el('cal-summary').innerHTML = summary;
+    el('cal-summary').style.display = summary ? 'flex' : 'none';
   }
 
   // Previous / next: a week at a time in the week view, a day at a time in the day view.
@@ -2794,7 +2844,7 @@
       const d = parseCalKey(calDayKey);
       d.setDate(d.getDate() + dir);
       calDayKey = dateKey(d);
-      calWeekStart = startOfWeekMonday(d);
+      calWeekStart = startOfWeek(d);
     } else {
       calWeekStart.setDate(calWeekStart.getDate() + dir * 7);
     }
@@ -2816,7 +2866,7 @@
   el('cal-prev').onclick = () => calStep(-1);
   el('cal-next').onclick = () => calStep(1);
   el('cal-today').onclick = () => {
-    calWeekStart = startOfWeekMonday(new Date());
+    calWeekStart = startOfWeek(new Date());
     if (calDayKey) calDayKey = dateKey(new Date());
     renderCalendar();
   };
@@ -2826,7 +2876,7 @@
     if (!v) return;
     const d = parseCalKey(v);
     if (isNaN(d)) return;
-    calWeekStart = startOfWeekMonday(d);
+    calWeekStart = startOfWeek(d);
     if (calDayKey) calDayKey = v;
     renderCalendar();
   };

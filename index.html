@@ -240,6 +240,25 @@
     content: "🎀"; margin-right: 6px;
   }
 
+  /* Christmas Dark is a blizzard: snow piled along the top of most buttons and chips,
+     and snow blowing across the page. Christmas Light is untouched. */
+  /* Each snowy button gets its own snow (and sometimes icicles), drawn to its exact size and
+     corner curve by script and stored on the button as --snow. */
+  :root[data-theme="christmas-dark"] .snowy { position: relative; }
+  :root[data-theme="christmas-dark"] .snowy::after {
+    content: ""; position: absolute; pointer-events: none;
+    left: var(--snow-x, 0px); top: var(--snow-y, 0px); width: var(--snow-w, 0px); height: var(--snow-h, 0px);
+    background: var(--snow, none) 0 0 / 100% 100% no-repeat;
+  }
+  #blizzard { position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; }
+  #blizzard::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(214,228,242,0.02), rgba(214,228,242,0.08)); }
+  #blizzard i { position: absolute; top: -10px; border-radius: 50%; background: #FFFFFF; animation: blizzard-fall linear infinite; will-change: transform; }
+  @keyframes blizzard-fall {
+    from { transform: translate(0, -5vh); }
+    to { transform: translate(-28vw, 108vh); }
+  }
+  @media (prefers-reduced-motion: reduce) { #blizzard { display: none; } }
+
   /* Rounder, softer edges — either Fall variant */
   :root[data-theme="fall"] .modal,
   :root[data-theme="fall"] .table-wrap,
@@ -2325,6 +2344,239 @@
     return mode === 'dark' ? 'dark' : 'light';
   }
 
+  // Christmas Dark: a light, constant snowfall blowing across the page, behind the pop-ups.
+  // Skipped when the system asks for reduced motion.
+  function updateBlizzard(on) {
+    const existing = document.getElementById('blizzard');
+    if (!on) { if (existing) existing.remove(); return; }
+    if (existing) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const layer = document.createElement('div');
+    layer.id = 'blizzard';
+    layer.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 70; i++) {
+      const flake = document.createElement('i');
+      const size = 2 + Math.random() * 4;
+      flake.style.width = size + 'px';
+      flake.style.height = size + 'px';
+      flake.style.left = (Math.random() * 120 - 10) + 'vw';
+      flake.style.opacity = (0.35 + Math.random() * 0.55).toFixed(2);
+      flake.style.animationDuration = (5 + Math.random() * 7).toFixed(1) + 's';
+      flake.style.animationDelay = '-' + (Math.random() * 12).toFixed(1) + 's';
+      layer.appendChild(flake);
+    }
+    document.body.appendChild(layer);
+  }
+
+  // ---------- Christmas Dark: snow banks and icicles on the buttons ----------
+  // Every button is drawn its own snow, sized to that button and following its rounded outline.
+  // About 40% of buttons get none, and a quarter of the snowy ones also get a few icicles.
+  // A fresh random seed is picked each time Christmas Dark turns on (page load, refresh, or switching
+  // to it), so which buttons get snow and icicles is a new surprise every visit. Within a visit it
+  // stays put: the seed is combined with each button's identity, so a button keeps its look even
+  // when the sidebar chips are rebuilt on every click.
+  const SNOW_SELECTOR = '.btn, .btn-clear, .chip, .theme-picker-btn';
+  const SNOW_SKIP = 0.4;
+  const SNOW_ICICLE_CHANCE = 0.25;
+  const SNOW_PAD_TOP = 11;
+  const SNOW_PAD_BOTTOM = 14;
+  let snowRO = null;
+  let snowMO = null;
+  let snowSeed = '';
+
+  function hashString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+
+  function seededRandom(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // How far below the top edge a rounded rectangle's outline sits at horizontal position x.
+  function snowContourY(x, w, r) {
+    if (x < r) { const dx = r - x; return r - Math.sqrt(Math.max(0, r * r - dx * dx)); }
+    if (x > w - r) { const dx = x - (w - r); return r - Math.sqrt(Math.max(0, r * r - dx * dx)); }
+    return 0;
+  }
+
+  // Geometry for one button's snow. The snow blankets most of the button's top outline, from one
+  // shoulder to the other (occasionally leaving one end bare), as a continuous bank with drifts
+  // spaced to the button's width: a wide button gets several drifts, not one lump. Icicles, when
+  // present, hang in clusters from the left end, the right end, or both, never from the middle.
+  function snowShape(key, w, h, radius) {
+    const rnd = seededRandom(hashString(key));
+    if (rnd() < SNOW_SKIP) return { skip: true };
+    const wantsIcicles = rnd() < SNOW_ICICLE_CHANCE;
+    const r = Math.max(0, Math.min(radius, h / 2, w / 2));
+    const s = Math.max(0.6, Math.min(1, h / 34));          // small buttons get proportionally smaller snow
+
+    let a = rnd() * 0.06;
+    let b = 1 - rnd() * 0.06;
+    const bare = rnd();
+    if (bare < 0.2) a = 0.12 + rnd() * 0.12;              // left end left bare
+    else if (bare < 0.4) b = 0.76 + rnd() * 0.12;         // right end left bare
+    const xa = Math.max(a * w, r * 0.4);                  // start on the shoulder, not halfway down the side
+    const xb = Math.min(b * w, w - r * 0.4);
+    const span = xb - xa;
+
+    const base = (2.2 + rnd() * 2 + (rnd() < 0.2 ? 1.8 : 0)) * s;   // typical depth, now and then a heavy bank
+    const taper = Math.min(16, span * 0.22);
+    const lumpCount = Math.max(2, Math.round(span / (16 + rnd() * 10)));   // a drift every 16 to 26 px
+    const lumps = [];
+    for (let i = 0; i < lumpCount; i++) {
+      lumps.push({ c: xa + (i + 0.2 + rnd() * 0.6) * span / lumpCount, s: 4 + rnd() * 8, a: (0.8 + rnd() * 2.6) * s });
+    }
+    const waveLen = 14 + rnd() * 16;
+    const wavePhase = rnd() * 6.283;
+    const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+    const thickness = x => {
+      const ramp = smooth((x - xa) / taper) * smooth((xb - x) / taper);
+      if (ramp <= 0) return 0;
+      let t = base + 0.7 * s * Math.sin(x / waveLen * 6.283 + wavePhase);
+      lumps.forEach(L => { const d = (x - L.c) / L.s; t += L.a * Math.exp(-d * d); });
+      return Math.min(9.5 * s, Math.max(1.2 * s, t) * ramp);
+    };
+
+    const sink = 1.3;                                      // tucks slightly into the button so no gap shows
+    const top = [];
+    const bottom = [];
+    const xs = [];
+    for (let x = xa; x < xb; x += 1.5) xs.push(x);
+    xs.push(xb);
+    xs.forEach(x => {
+      const cy = snowContourY(x, w, r);
+      // Outward direction at this point of the outline: straight up on the flat top, radial on the
+      // rounded corners. Pushing the snow out along it (instead of straight up) keeps its thickness
+      // even around a curve and avoids long thin slivers on the steep parts.
+      let nx = 0;
+      let ny = -1;
+      if (r > 0 && x < r) { nx = (x - r) / r; ny = (cy - r) / r; }
+      else if (r > 0 && x > w - r) { nx = (x - (w - r)) / r; ny = (cy - r) / r; }
+      const t = thickness(x);
+      top.push([x + nx * t, SNOW_PAD_TOP + cy + ny * t]);
+      bottom.push([x - nx * sink, SNOW_PAD_TOP + cy - ny * sink]);
+    });
+
+    const icicles = [];
+    if (wantsIcicles && w >= 50) {
+      const sideRoll = rnd();
+      const sides = sideRoll < 0.4 ? ['left'] : (sideRoll < 0.8 ? ['right'] : ['left', 'right']);
+      const tiers = [[4, 6.2], [7.2, 9.2], [10.2, 12.2]];  // short, medium, long
+      sides.forEach(side => {
+        const count = sides.length === 2 ? 2 : 2 + Math.floor(rnd() * 2);
+        const ls = Math.max(0.7, s);                         // shorter icicles on small buttons
+        const lens = (count === 2 ? [tiers[0], tiers[2]] : tiers).map(t => (t[0] + rnd() * (t[1] - t[0])) * ls);
+        for (let i = lens.length - 1; i > 0; i--) {         // shuffle, so which one is longest varies
+          const j = Math.floor(rnd() * (i + 1));
+          const tmp = lens[i]; lens[i] = lens[j]; lens[j] = tmp;
+        }
+        let off = Math.max(5, r * 0.45) + rnd() * 4;        // distance in from the very end
+        lens.forEach(len => {
+          const x = side === 'left' ? off : w - off;
+          if (off < w / 2 - 3) {
+            icicles.push({
+              x: x, len: len, w: 2.4 + len * 0.18 + rnd() * 0.5, jitter: (rnd() - 0.5),
+              y0: SNOW_PAD_TOP + h - snowContourY(x, w, r) - 0.8     // hangs from the underside, curve included
+            });
+          }
+          off += 5 + rnd() * 3.5;
+        });
+      });
+    }
+    return { skip: false, top: top, bottom: bottom, icicles: icicles, w: w, h: h };
+  }
+
+  function snowSvg(shape) {
+    const W = Math.round(shape.w);
+    const H = SNOW_PAD_TOP + Math.round(shape.h) + SNOW_PAD_BOTTOM;
+    const fmt = pts => pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    let body = '<polygon points="' + fmt(shape.top.concat(shape.bottom.slice().reverse())) + '" fill="#F5F9FC"/>'
+      + '<polyline points="' + fmt(shape.bottom) + '" fill="none" stroke="#B7CADB" stroke-width="1" stroke-opacity="0.85" stroke-linejoin="round"/>';
+    shape.icicles.forEach(c => {
+      const xl = c.x - c.w / 2;
+      const xr = c.x + c.w / 2;
+      const xt = c.x + c.jitter;
+      const yt = c.y0 + c.len;
+      const yc = c.y0 + c.len * 0.6;
+      body += '<path d="M' + xl.toFixed(1) + ',' + c.y0.toFixed(1)
+        + ' L' + xr.toFixed(1) + ',' + c.y0.toFixed(1)
+        + ' Q' + (xr - c.w * 0.1).toFixed(1) + ',' + yc.toFixed(1) + ' ' + xt.toFixed(1) + ',' + yt.toFixed(1)
+        + ' Q' + (xl + c.w * 0.1).toFixed(1) + ',' + yc.toFixed(1) + ' ' + xl.toFixed(1) + ',' + c.y0.toFixed(1)
+        + ' Z" fill="url(#ice)" stroke="#9CC4E0" stroke-width="0.6" stroke-opacity="0.8"/>';
+    });
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'
+      + '<defs><linearGradient id="ice" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6F3FB"/><stop offset="1" stop-color="#A9D2EC"/></linearGradient></defs>'
+      + body + '</svg>';
+  }
+
+  function snowKey(btn) {
+    if (btn.id) return '#' + btn.id;
+    const group = btn.parentElement && btn.parentElement.id ? btn.parentElement.id : '';
+    const cls = btn.className.replace(/\b(active|snowy)\b/g, '').replace(/\s+/g, ' ').trim();
+    return group + '|' + cls + '|' + btn.textContent.trim();
+  }
+
+  function drawSnow(btn) {
+    const w = btn.offsetWidth;
+    const h = btn.offsetHeight;
+    if (!w || !h) return;                              // hidden for now; drawn once it appears
+    const cs = getComputedStyle(btn);
+    const shape = snowShape(btn.__snowKey, w, h, parseFloat(cs.borderTopLeftRadius) || h / 2);
+    if (shape.skip) return;
+    btn.__snowW = w;
+    btn.__snowH = h;
+    btn.style.setProperty('--snow', 'url("data:image/svg+xml,' + encodeURIComponent(snowSvg(shape)) + '")');
+    btn.style.setProperty('--snow-w', w + 'px');
+    btn.style.setProperty('--snow-h', (SNOW_PAD_TOP + h + SNOW_PAD_BOTTOM) + 'px');
+    btn.style.setProperty('--snow-x', '-' + (parseFloat(cs.borderLeftWidth) || 0) + 'px');
+    btn.style.setProperty('--snow-y', '-' + (SNOW_PAD_TOP + (parseFloat(cs.borderTopWidth) || 0)) + 'px');
+  }
+
+  function snowify(btn) {
+    if (btn.__snowKey !== undefined) return;
+    btn.__snowKey = snowSeed + '~' + snowKey(btn);
+    if (seededRandom(hashString(btn.__snowKey))() < SNOW_SKIP) return;   // this one stays bare
+    btn.classList.add('snowy');
+    if (snowRO) snowRO.observe(btn);
+    drawSnow(btn);
+  }
+
+  function updateSnowCaps(on) {
+    if (!on) {
+      if (snowRO) { snowRO.disconnect(); snowRO = null; }
+      if (snowMO) { snowMO.disconnect(); snowMO = null; }
+      document.querySelectorAll('.snowy').forEach(b => {
+        b.classList.remove('snowy');
+        ['--snow', '--snow-w', '--snow-h', '--snow-x', '--snow-y'].forEach(p => b.style.removeProperty(p));
+      });
+      document.querySelectorAll(SNOW_SELECTOR).forEach(b => { delete b.__snowKey; delete b.__snowW; delete b.__snowH; });
+      return;
+    }
+    if (snowMO) return;                                   // already on: keep this visit's pattern
+    snowSeed = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    if (typeof ResizeObserver === 'function') {
+      snowRO = new ResizeObserver(entries => entries.forEach(e => {
+        const b = e.target;
+        if (b.offsetWidth !== b.__snowW || b.offsetHeight !== b.__snowH) drawSnow(b);
+      }));
+    }
+    document.querySelectorAll(SNOW_SELECTOR).forEach(snowify);
+    snowMO = new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => {
+      if (n.nodeType !== 1) return;
+      if (n.matches(SNOW_SELECTOR)) snowify(n);
+      n.querySelectorAll(SNOW_SELECTOR).forEach(snowify);
+    })));
+    snowMO.observe(document.body, { childList: true, subtree: true });
+  }
+
   function applyTheme(family, mode) {
     const wasFall = themeFamily === 'fall';
     const wasChristmas = themeFamily === 'christmas';
@@ -2334,6 +2586,8 @@
     localStorage.setItem(THEME_MODE_KEY, mode);
 
     document.documentElement.setAttribute('data-theme', computeThemeAttr(family, mode));
+    updateBlizzard(computeThemeAttr(family, mode) === 'christmas-dark');
+    updateSnowCaps(computeThemeAttr(family, mode) === 'christmas-dark');
     el('theme-toggle-btn').innerHTML = mode === 'dark' ? MOON_ICON : SUN_ICON;
     el('theme-toggle-btn').title = 'Switch light/dark (' + mode + ')';
     document.querySelectorAll('.theme-picker-btn').forEach(btn => {

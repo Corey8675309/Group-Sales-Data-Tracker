@@ -576,6 +576,7 @@
     .cal-day-axis { display: none; }
   }
 
+  .load-more { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding: 18px 12px 26px; font-family: var(--font-body); font-size: 12px; color: var(--steel); }
   .table-wrap { flex: 1; margin: 16px 28px 28px; overflow: auto; border: 1px solid var(--line); background: var(--paper); }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   thead th {
@@ -874,6 +875,11 @@
       <div class="empty-state" id="empty-state" style="display:none;">
         <div class="tag">No entries match</div>
         <div>Try widening the filters on the left, or add a new record.</div>
+      </div>
+      <div class="load-more" id="load-more" style="display:none;">
+        <span id="load-more-note"></span>
+        <button class="btn btn-ghost" id="load-more-btn"></button>
+        <button class="btn-clear" id="load-all-btn"></button>
       </div>
     </div>
 
@@ -1303,6 +1309,12 @@
   let searchQuery = '';
   let sfoOnly = false;
   let viewMode = 'table';
+  // Only this many rows are drawn at a time; the rest come in with "Show more". Filtering, searching,
+  // sorting and Export still work on every entry; only the drawing is capped.
+  const PAGE_SIZE = 200;
+  let visibleLimit = PAGE_SIZE;
+  let lastViewSignature = '';
+  let currentRows = [];   // every entry matching the filters, in order; the first visibleLimit are drawn
   let sortKey = 'EventDate';
   let sortDir = 'asc';
   let pendingType = null; // set when creating a new record, after type picker
@@ -1543,6 +1555,76 @@
     return true;
   }
 
+  // One table row, with its own click handlers.
+  function makeRow(r) {
+    const tr = document.createElement('tr');
+    tr.dataset.id = r.ID;
+    tr.innerHTML = `
+        <td class="status-tab-col"><div class="status-tab" style="background:${STATUS_COLORS[r.Status] || 'var(--neutral)'}"></div></td>
+        <td><span class="program-tag">${escapeHtml(r.ProgramType || '—')}</span></td>
+        <td>${escapeHtml(r.Rep || '—')}</td>
+        <td><span class="${badgeClass(r.Status)}">${escapeHtml(r.Status || '—')}</span></td>
+        <td><span style="color:${LOCATION_COLORS[r.Location] || 'inherit'}; font-weight:600;">${escapeHtml(getTableLocationDisplay(r))}</span></td>
+        <td>${escapeHtml(getTableGuestDisplay(r))}</td>
+        <td class="mono">${formatDateDisplay(r.EventDate)}</td>
+        <td class="mono calltime-col">${escapeHtml(r.CallTime || '—')}</td>
+        <td class="notes" title="${escapeHtml(r.Notes || '')}">${escapeHtml(r.Notes || '—')}</td>
+        <td class="row-actions">
+          <button class="edit-link" data-edit="${r.ID}">Edit</button><button class="row-delete-btn" data-quickdelete="${r.ID}" title="Delete entry">${TRASH_ICON}</button>
+        </td>
+      `;
+    tr.onclick = (ev) => {
+      if (ev.target.closest('.row-actions')) return;
+      openViewModal(r);
+    };
+    tr.querySelector('[data-edit]').onclick = () => openRecordModal(allRecords.find(x => x.ID === r.ID));
+    tr.querySelector('[data-quickdelete]').onclick = async (ev) => {
+      ev.stopPropagation();
+      const record = allRecords.find(x => x.ID === r.ID);
+      const label = record ? (record.GuestName || 'this entry') : 'this entry';
+      if (!confirm(`Delete "${label}"? This cannot be undone.`)) return;
+      try {
+        await apiPost({ action: 'delete', id: r.ID });
+        await apiGet();
+      } catch (err) {
+        alert('Could not delete. Check your connection in Settings.');
+      }
+    };
+    return tr;
+  }
+
+  // Changes whenever you change what you're looking at (filters, search, sort, SFO toggle). The page
+  // size starts over then, but NOT when the data merely refreshes after a save, so you keep your place.
+  function viewSignature() {
+    const setKey = s => Array.from(s).sort().join(',');
+    return [setKey(filters.ProgramType), setKey(filters.Rep), setKey(filters.Status), setKey(filters.Location),
+      filters.InquiryFrom, filters.InquiryTo, filters.EventFrom, filters.EventTo,
+      searchQuery.trim().toLowerCase(), sortKey, sortDir, sfoOnly].join('|');
+  }
+
+  function updateRowSummary(shownCount, total) {
+    el('summary-line').innerHTML = shownCount < total
+      ? `<strong>${shownCount}</strong> of <strong>${total}</strong> entries shown`
+      : `<strong>${total}</strong> entr${total === 1 ? 'y' : 'ies'} shown`;
+    const remaining = total - shownCount;
+    el('load-more').style.display = remaining > 0 ? 'flex' : 'none';
+    if (remaining > 0) {
+      el('load-more-note').textContent = `Showing ${shownCount} of ${total}`;
+      el('load-more-btn').textContent = `Show ${Math.min(PAGE_SIZE, remaining)} more`;
+      el('load-all-btn').style.display = remaining > PAGE_SIZE ? '' : 'none';
+      el('load-all-btn').textContent = `Show all ${total}`;
+    }
+  }
+
+  // Adds the next batch under the rows already there (nothing is redrawn, so your scroll place stays).
+  function showMoreRows(all) {
+    const tbody = el('records-tbody');
+    const drawn = tbody.children.length;
+    visibleLimit = all ? Math.max(currentRows.length, PAGE_SIZE) : drawn + PAGE_SIZE;
+    currentRows.slice(drawn, visibleLimit).forEach(r => tbody.appendChild(makeRow(r)));
+    updateRowSummary(tbody.children.length, currentRows.length);
+  }
+
   function renderTable() {
     let rows = getFiltered();
 
@@ -1570,19 +1652,25 @@
       return 0;
     });
 
+    const sig = viewSignature();
+    if (sig !== lastViewSignature) { visibleLimit = PAGE_SIZE; lastViewSignature = sig; }
+    currentRows = rows;
+    const total = rows.length;
+    rows = rows.slice(0, visibleLimit);
+
     const tbody = el('records-tbody');
     const newIds = new Set(rows.map(r => r.ID));
     const exiting = Array.from(tbody.children).filter(tr => tr.dataset.id && !newIds.has(tr.dataset.id));
 
     if (exiting.length) {
       exiting.forEach(tr => tr.classList.add('row-exit'));
-      setTimeout(() => finishRenderTable(rows), 140);
+      setTimeout(() => finishRenderTable(rows, total), 140);
     } else {
-      finishRenderTable(rows);
+      finishRenderTable(rows, total);
     }
   }
 
-  function finishRenderTable(rows) {
+  function finishRenderTable(rows, total) {
     const tbody = el('records-tbody');
 
     // Call time column only makes sense when the list is narrowed to
@@ -1605,47 +1693,7 @@
     el('empty-state').style.display = rows.length ? 'none' : 'block';
     tbody.innerHTML = '';
 
-    rows.forEach(r => {
-      const tr = document.createElement('tr');
-      tr.dataset.id = r.ID;
-      tr.innerHTML = `
-        <td class="status-tab-col"><div class="status-tab" style="background:${STATUS_COLORS[r.Status] || 'var(--neutral)'}"></div></td>
-        <td><span class="program-tag">${escapeHtml(r.ProgramType || '—')}</span></td>
-        <td>${escapeHtml(r.Rep || '—')}</td>
-        <td><span class="${badgeClass(r.Status)}">${escapeHtml(r.Status || '—')}</span></td>
-        <td><span style="color:${LOCATION_COLORS[r.Location] || 'inherit'}; font-weight:600;">${escapeHtml(getTableLocationDisplay(r))}</span></td>
-        <td>${escapeHtml(getTableGuestDisplay(r))}</td>
-        <td class="mono">${formatDateDisplay(r.EventDate)}</td>
-        <td class="mono calltime-col">${escapeHtml(r.CallTime || '—')}</td>
-        <td class="notes" title="${escapeHtml(r.Notes || '')}">${escapeHtml(r.Notes || '—')}</td>
-        <td class="row-actions">
-          <button class="edit-link" data-edit="${r.ID}">Edit</button><button class="row-delete-btn" data-quickdelete="${r.ID}" title="Delete entry">${TRASH_ICON}</button>
-        </td>
-      `;
-      tr.onclick = (ev) => {
-        if (ev.target.closest('.row-actions')) return;
-        openViewModal(r);
-      };
-      tbody.appendChild(tr);
-    });
-
-    tbody.querySelectorAll('[data-edit]').forEach(btn => {
-      btn.onclick = () => openRecordModal(allRecords.find(r => r.ID === btn.dataset.edit));
-    });
-    tbody.querySelectorAll('[data-quickdelete]').forEach(btn => {
-      btn.onclick = async (ev) => {
-        ev.stopPropagation();
-        const record = allRecords.find(r => r.ID === btn.dataset.quickdelete);
-        const label = record ? (record.GuestName || 'this entry') : 'this entry';
-        if (!confirm(`Delete "${label}"? This cannot be undone.`)) return;
-        try {
-          await apiPost({ action: 'delete', id: btn.dataset.quickdelete });
-          await apiGet();
-        } catch (err) {
-          alert('Could not delete. Check your connection in Settings.');
-        }
-      };
-    });
+    rows.forEach(r => tbody.appendChild(makeRow(r)));
 
     // Shift rows that persisted from their old position, fade in ones that
     // are newly appearing.
@@ -1671,7 +1719,7 @@
       });
     });
 
-    el('summary-line').innerHTML = `<strong>${rows.length}</strong> entr${rows.length === 1 ? 'y' : 'ies'} shown`;
+    updateRowSummary(rows.length, total);
   }
 
   function renderAll() { updateAccentColor(); renderFilterChips(); renderTable(); if (viewMode === 'calendar') renderCalendar(); }
@@ -1684,6 +1732,9 @@
       renderTable();
     };
   });
+
+  el('load-more-btn').onclick = () => showMoreRows(false);
+  el('load-all-btn').onclick = () => showMoreRows(true);
 
   // ---------- API ----------
   async function apiGet() {

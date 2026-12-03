@@ -2068,7 +2068,7 @@
   }
 
   // ---------- Outreach: date/program blocks (each with its own alternate dates), approval ----------
-  const APPROVAL_OPTIONS = [['', 'Not sent for approval'], ['Waiting', 'Awaiting approval'], ['Yes', 'Approved'], ['Changed', 'Changed since approval']];
+  const APPROVAL_OPTIONS = [['', 'Not ready for approval'], ['Waiting', 'Awaiting approval'], ['Yes', 'Approved'], ['Changed', 'Revisions needed']];
   let olItems = [];
 
   // Where an entry stands on approval. Only entries that have a proposal out count as "waiting";
@@ -2089,7 +2089,7 @@
   function approvalBadgeHtml(r) {
     const st = approvalState(r);
     if (!st) return '';
-    const label = { ok: 'Approved', wait: 'Awaiting approval', changed: 'Changed since approval' }[st];
+    const label = { ok: 'Approved', wait: 'Awaiting approval', changed: 'Revisions needed' }[st];
     return `<span class="badge approval-badge ap-${st}">${label}</span>`;
   }
 
@@ -2301,7 +2301,7 @@
   function outreachViewHtml(record) {
     let html = '';
     const st = approvalState(record);
-    const label = { ok: 'Approved', wait: 'Awaiting approval', changed: 'Changed since approval' }[st];
+    const label = { ok: 'Approved', wait: 'Awaiting approval', changed: 'Revisions needed' }[st];
     if (label) {
       html += '<div class="view-section-title">Approval</div><div class="view-grid">';
       html += vField('Status', label);

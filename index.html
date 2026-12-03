@@ -509,6 +509,41 @@
   .ol-view-table td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
   @media (max-width: 620px) { .ol-item-grid { grid-template-columns: 1fr; } }
 
+  /* ---------- Outreach view (?view=outreach) ---------- */
+  .oa-panel { display: none; }
+  body.outreach-mode .main > :not(.oa-panel) { display: none !important; }
+  body.outreach-mode .rail .filter-group,
+  body.outreach-mode #webhook-dot, body.outreach-mode #webhook-status-text { display: none; }
+  body.outreach-mode .oa-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px 40px; }
+  .oa-head h2 { font-family: var(--font-display, var(--font-body)); font-size: 22px; margin: 0 0 2px; }
+  .oa-head p { margin: 0 0 16px; color: var(--steel); font-size: 12.5px; }
+  .oa-tools { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .oa-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .oa-tab { all: unset; cursor: pointer; font-size: 12px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--steel); }
+  .oa-tab:hover { color: var(--ink); border-color: var(--steel); }
+  .oa-tab.active { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600; }
+  .oa-count { opacity: 0.8; margin-left: 4px; }
+  #oa-search { flex: 1; min-width: 160px; max-width: 320px; margin-left: auto; padding: 7px 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; }
+  .oa-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-left: 4px solid var(--teal); background: var(--paper); margin-bottom: 8px; cursor: pointer; }
+  .oa-row:hover { background: color-mix(in srgb, var(--teal) 8%, var(--paper)); }
+  .oa-row-title { font-weight: 600; font-size: 15px; }
+  .oa-row-meta { color: var(--steel); font-size: 12.5px; margin-top: 3px; }
+  .oa-row .approval-badge { margin: 0 0 0 6px; }
+  .oa-badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .oa-empty { padding: 50px 20px; text-align: center; color: var(--steel); border: 1px dashed var(--line); }
+  .oa-block { border: 1px solid var(--line); background: var(--paper-2); padding: 14px; margin-bottom: 12px; }
+  .oa-block-hd { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; margin-bottom: 8px; }
+  .oa-date { font-size: 17px; font-weight: 700; }
+  .oa-prog { color: var(--teal); font-weight: 600; font-size: 13px; }
+  .oa-alt-title { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--steel); margin: 12px 0 6px; }
+  .oa-alt { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line); background: var(--paper); padding: 7px 10px; margin-bottom: 6px; font-size: 13px; }
+  .oa-alt .btn { padding: 5px 12px; font-size: 12px; }
+  .oa-nodate { color: var(--badge-orange); }
+  .oa-hint { font-size: 12px; color: var(--steel); }
+  #oa-notes { width: 100%; min-height: 70px; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; }
+  .btn-ok { background: var(--badge-green); border-color: var(--badge-green); color: #fff; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
   /* ---------- Calendar view ---------- */
   .view-toggle { display: flex; gap: 10px; align-items: center; }
   /* Outlined buttons have a 1px border; give the filled one a matching border so both are the same size */
@@ -820,6 +855,11 @@
   </div>
 
   <div class="main" id="main-panel">
+    <div class="oa-panel" id="oa-panel">
+      <div class="oa-head"><h2>Outreach proposals</h2><p id="oa-sub">Review the details your sales team entered, pick a date if the guest offered options, then approve.</p></div>
+      <div class="oa-tools"><div class="oa-tabs" id="oa-tabs"></div><input type="text" id="oa-search" placeholder="Search"></div>
+      <div id="oa-list"></div>
+    </div>
     <div class="christmas-lights" aria-hidden="true">
       <svg viewBox="0 0 2400 40" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M0,6 Q100,26 200,6 T400,6 T600,6 T800,6 T1000,6 T1200,6 T1400,6 T1600,6 T1800,6 T2000,6 T2200,6 T2400,6" stroke="#3A4A3E" stroke-width="2" fill="none"/>
@@ -1151,6 +1191,24 @@
 </div>
 
 <!-- VIEW MODAL -->
+<div class="overlay" id="oa-overlay">
+  <div class="modal modal-fixed">
+    <div class="view-header-row modal-head">
+      <div>
+        <h3 id="oa-modal-title">Proposal</h3>
+        <div class="modal-kicker" id="oa-modal-kicker"></div>
+      </div>
+      <div id="oa-modal-badges"></div>
+    </div>
+    <div class="modal-scroll"><div id="oa-modal-body"></div></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="oa-close-btn">Close</button>
+      <button class="btn btn-ghost" id="oa-changes-btn">Needs changes</button>
+      <button class="btn btn-ok" id="oa-approve-btn">Approve</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="view-overlay">
   <div class="modal modal-fixed">
     <div class="view-header-row modal-head">
@@ -1215,6 +1273,9 @@
 
 <script>
   // ---------- Config ----------
+  // The outreach team's link is this same page with ?view=outreach. It opens a small review screen
+  // instead of the full tracker (see the Outreach view section further down).
+  const OUTREACH_MODE = new URLSearchParams(location.search).get('view') === 'outreach';
   const LS_URL_KEY = 'gst_script_url';
   const LS_REPS_KEY = 'gst_reps';
 
@@ -1766,7 +1827,7 @@
     updateRowSummary(rows.length, total);
   }
 
-  function renderAll() { updateAccentColor(); renderFilterChips(); renderTable(); if (viewMode === 'calendar') renderCalendar(); }
+  function renderAll() { if (OUTREACH_MODE) { renderOutreachHome(); return; } updateAccentColor(); renderFilterChips(); renderTable(); if (viewMode === 'calendar') renderCalendar(); }
 
   document.querySelectorAll('th[data-sort]').forEach(th => {
     th.onclick = () => {
@@ -3577,11 +3638,184 @@
     }, 150);
   });
 
+  // ---------- Outreach view (index.html?view=outreach) ----------
+  // A cut-down screen for the outreach team: Outreach entries only, titled "School - Last name - Year",
+  // with a review card where they pick a date (if the guest offered several), then Approve or ask for changes.
+  // Saves send only the few fields that changed, so they never overwrite anything else on the entry.
+  const OA_TABS = [['wait', 'Awaiting approval'], ['changed', 'Revisions needed'], ['ok', 'Approved'], ['all', 'All']];
+  let oaTab = 'wait';
+  let oaSearch = '';
+  let oaOpenId = null;
+
+  function proposalTitle(r) {
+    const school = (r.GuestName || '').trim();
+    const contact = String(r.OR_PrimaryContact || '').trim().split(/\s+/).filter(Boolean);
+    const last = contact.length ? contact[contact.length - 1] : '';
+    const d = new Date(r.EventDate || r.InquiryDate);
+    const year = isNaN(d) ? '' : String(d.getUTCFullYear());
+    return [school || 'Untitled', last, year].filter(Boolean).join(' - ');
+  }
+  function oaTabMatch(r, tab) { return tab === 'all' || approvalState(r) === tab; }
+  function oaDateOf(r) { return toDateInput(r.EventDate) || ''; }
+
+  function renderOutreachHome() {
+    const recs = allRecords.filter(r => r.ProgramType === 'Outreach');
+    el('oa-tabs').innerHTML = OA_TABS.map(([k, label]) => {
+      const n = recs.filter(r => oaTabMatch(r, k)).length;
+      return `<button class="oa-tab${k === oaTab ? ' active' : ''}" data-tab="${k}">${label}<span class="oa-count">${n}</span></button>`;
+    }).join('');
+    el('oa-tabs').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { oaTab = b.dataset.tab; renderOutreachHome(); });
+
+    const q = oaSearch.trim().toLowerCase();
+    const rows = recs.filter(r => oaTabMatch(r, oaTab) && (!q || (proposalTitle(r) + ' ' + (r.OR_PrimaryContact || '') + ' ' + (r.OR_Program || '')).toLowerCase().includes(q)))
+      .sort((a, b) => {
+        const ad = oaDateOf(a), bd = oaDateOf(b);
+        if (!ad && !bd) return 0;
+        if (!ad) return 1;
+        if (!bd) return -1;
+        return ad < bd ? -1 : ad > bd ? 1 : 0;
+      });
+
+    el('oa-list').innerHTML = rows.length ? rows.map(r => {
+      const items = normList(getLineItems(r));
+      const hasDate = items.some(i => i.date);
+      const sessions = items.reduce((n, i) => n + i.sessions.length, 0);
+      const meta = [
+        hasDate ? formatDateDisplay(r.EventDate) : 'No date chosen yet',
+        r.OR_Program || '',
+        sessions ? sessions + ' session' + (sessions === 1 ? '' : 's') : '',
+        computeHeadcount(r) ? computeHeadcount(r) + ' students' : ''
+      ].filter(Boolean).join(' · ');
+      return `<div class="oa-row" data-id="${escapeHtml(r.ID)}"><div><div class="oa-row-title">${escapeHtml(proposalTitle(r))}</div><div class="oa-row-meta">${escapeHtml(meta)}</div></div><div class="oa-badges">${approvalBadgeHtml(r)}</div></div>`;
+    }).join('') : `<div class="oa-empty">${oaTab === 'wait' ? 'Nothing is waiting on approval right now.' : 'Nothing to show here.'}</div>`;
+    el('oa-list').querySelectorAll('.oa-row').forEach(row => row.onclick = () => openOutreachCard(row.dataset.id));
+
+    if (oaOpenId && el('oa-overlay').classList.contains('open') && !allRecords.some(r => r.ID === oaOpenId)) closeOutreachCard();
+  }
+
+  function oaMissingDate(r) { return normList(getLineItems(r)).some(i => !i.date); }
+
+  function renderOutreachCard() {
+    const r = allRecords.find(x => x.ID === oaOpenId);
+    if (!r) return;
+    el('oa-modal-title').textContent = proposalTitle(r);
+    el('oa-modal-kicker').textContent = 'Outreach';
+    el('oa-modal-badges').innerHTML = approvalBadgeHtml(r);
+    const items = normList(getLineItems(r));
+
+    let html = '<div class="view-section-title">Contact</div><div class="view-grid">';
+    html += vField('School / organization', r.GuestName);
+    html += vField('Primary contact', r.OR_PrimaryContact);
+    html += vField('Primary number', r.OR_PrimaryNumber);
+    html += vField('Primary email', r.OR_PrimaryEmail);
+    html += vField('Address', r.OR_Address, { full: true });
+    html += vField('Grade level', r.OR_GradeLevel);
+    html += vField('Total students', computeHeadcount(r) || '');
+    html += '</div>';
+
+    html += '<div class="view-section-title">Dates and programs</div>';
+    if (!items.length) html += '<div class="oa-hint">No dates entered yet.</div>';
+    items.forEach((it, i) => {
+      html += `<div class="oa-block"><div class="oa-block-hd"><div class="oa-date${it.date ? '' : ' oa-nodate'}">${it.date ? escapeHtml(fmtDateShort(it.date)) : 'No date chosen yet'}</div><div class="oa-prog">${escapeHtml(it.program || '')}</div></div>`;
+      if (it.sessions.length) {
+        html += '<table class="ol-view-table"><tr><th>Time</th><th>Headcount</th></tr>' +
+          it.sessions.map(x => `<tr><td>${escapeHtml(x.time || '—')}</td><td>${escapeHtml(x.headcount || '—')}</td></tr>`).join('') + '</table>';
+      }
+      if (it.alternates.length) {
+        html += '<div class="oa-alt-title">Other dates the guest offered</div>' + it.alternates.map((d, j) =>
+          `<div class="oa-alt"><span>${escapeHtml(fmtDateShort(d))}</span><button type="button" class="btn btn-ghost" data-oa-choose="${i}:${j}">Choose this date</button></div>`).join('');
+      }
+      html += '</div>';
+    });
+    if (r.OR_AlternateDates) html += `<div class="oa-hint">Date notes from the guest: ${escapeHtml(r.OR_AlternateDates)}</div>`;
+
+    html += '<div class="view-section-title">Notes</div>';
+    html += `<textarea id="oa-notes">${escapeHtml(r.Notes || '')}</textarea>`;
+    html += '<div style="margin-top:6px;"><button type="button" class="btn btn-ghost" id="oa-save-notes-btn">Save notes</button></div>';
+    el('oa-modal-body').innerHTML = html;
+
+    el('oa-modal-body').querySelectorAll('[data-oa-choose]').forEach(b => b.onclick = () => {
+      const [i, j] = b.dataset.oaChoose.split(':').map(Number); oaChooseDate(i, j);
+    });
+    el('oa-save-notes-btn').onclick = () => oaSave({}, 'stay');
+
+    const st = approvalState(r);
+    const missing = oaMissingDate(r) || !items.length;
+    el('oa-approve-btn').disabled = st === 'ok' || missing;
+    el('oa-approve-btn').textContent = st === 'ok' ? 'Approved' : 'Approve';
+    el('oa-approve-btn').title = missing ? 'Choose a date for every block first' : '';
+    el('oa-changes-btn').disabled = false;
+  }
+
+  function openOutreachCard(id) {
+    oaOpenId = id;
+    renderOutreachCard();
+    el('oa-overlay').classList.add('open');
+    el('oa-overlay').querySelector('.modal-scroll').scrollTop = 0;
+  }
+  function closeOutreachCard() { oaOpenId = null; el('oa-overlay').classList.remove('open'); }
+
+  // fields: only what changes. Notes are included whenever they were edited. after: 'close' or 'stay'.
+  async function oaSave(fields, after) {
+    const r = allRecords.find(x => x.ID === oaOpenId);
+    if (!r) return;
+    const payload = Object.assign({ ID: r.ID }, fields);
+    const notes = el('oa-notes') ? el('oa-notes').value : null;
+    if (notes !== null && notes !== (r.Notes || '')) payload.Notes = notes;
+    if (Object.keys(payload).length === 1) { if (after === 'close') closeOutreachCard(); return; }
+    ['oa-approve-btn', 'oa-changes-btn', 'oa-save-notes-btn'].forEach(id => { if (el(id)) el(id).disabled = true; });
+    try {
+      const res = await apiPost({ action: 'update', record: payload });
+      if (res && res.error) throw new Error(res.error);
+      await apiGet();
+      if (after === 'close') closeOutreachCard(); else renderOutreachCard();
+    } catch (err) {
+      alert('Could not save. Check your connection in Settings.');
+      console.error(err);
+      if (el('oa-modal-body') && oaOpenId) renderOutreachCard();
+    }
+  }
+
+  // Picking an offered date makes it the date and clears the other offers, same as deleting the rest by hand.
+  function oaChooseDate(i, j) {
+    const r = allRecords.find(x => x.ID === oaOpenId);
+    if (!r) return;
+    const items = normList(getLineItems(r));
+    if (!items[i] || !items[i].alternates[j]) return;
+    items[i].date = items[i].alternates[j];
+    items[i].alternates = [];
+    oaSave({ OR_LineItems: JSON.stringify(items), EventDate: deriveOutreachFields(items).EventDate }, 'stay');
+  }
+
+  el('oa-close-btn').onclick = closeOutreachCard;
+  el('oa-approve-btn').onclick = () => oaSave({ OR_Approved: 'Yes', OR_ApprovedOn: new Date().toISOString() }, 'close');
+  el('oa-changes-btn').onclick = () => oaSave({ OR_Approved: 'Changed' }, 'close');
+  el('oa-overlay').addEventListener('click', e => { if (e.target === el('oa-overlay')) closeOutreachCard(); });
+  let oaSearchTimer = null;
+  el('oa-search').addEventListener('input', e => {
+    clearTimeout(oaSearchTimer);
+    const v = e.target.value;
+    oaSearchTimer = setTimeout(() => { oaSearch = v; renderOutreachHome(); }, 150);
+  });
+
   // ---------- Init ----------
+  if (OUTREACH_MODE) {
+    document.body.classList.add('outreach-mode');
+    document.title = 'Quill · Outreach';
+  }
   updateAccentColor();
   renderFilterChips();
   renderTable();
-  if (scriptUrl) {
+  if (OUTREACH_MODE) {
+    renderOutreachHome();
+    if (scriptUrl) {
+      apiGet();
+      // Keep the list fresh while the page stays open (skipped while a card is open, so nothing shifts under them).
+      setInterval(() => { if (!oaOpenId) apiGet(); }, 2 * 60 * 1000);
+    } else {
+      setConn(false, 'Set your Apps Script URL in Settings');
+    }
+  } else if (scriptUrl) {
     apiGet();
     checkCalendlyWebhookStatus();
     // Re-check periodically while the app stays open, so the indicator

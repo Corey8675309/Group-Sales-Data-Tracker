@@ -466,11 +466,36 @@
   }
   .btn-clear:hover { color: var(--ink); border-color: var(--steel); }
   #today-inquiry-btn.active,
+  #approval-toggle-btn.active,
   #sfo-toggle-btn.active {
     background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600;
   }
   #today-inquiry-btn.active:hover,
+  #approval-toggle-btn.active:hover,
   #sfo-toggle-btn.active:hover { color: #fff; }
+
+  /* ---------- Outreach: approval badge, requested dates, date/program line items ---------- */
+  .approval-badge { margin-left: 8px; vertical-align: middle; white-space: nowrap; }
+  .ap-ok { background: color-mix(in srgb, var(--badge-green) 16%, transparent); color: var(--badge-green); }
+  .ap-wait { background: color-mix(in srgb, var(--badge-orange) 16%, transparent); color: var(--badge-orange); }
+  .ap-changed { background: color-mix(in srgb, var(--badge-red) 16%, transparent); color: var(--badge-red); }
+  .ol-full { grid-column: 1 / -1; }
+  .ol-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+  .ol-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--paper-2); color: var(--ink); padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px; }
+  .ol-x { all: unset; cursor: pointer; color: var(--steel); font-size: 15px; line-height: 1; padding: 0 6px; }
+  .ol-x:hover { color: var(--badge-red); }
+  .ol-hint { color: var(--steel); font-size: 12px; }
+  .ol-addrow { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .ol-addrow input { max-width: 190px; }
+  .ol-item { border: 1px solid var(--line); background: var(--paper-2); padding: 12px 12px 2px; margin-bottom: 10px; }
+  .ol-item-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--teal); }
+  .ol-item-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .ol-add { all: unset; box-sizing: border-box; width: 100%; text-align: center; cursor: pointer; border: 1px dashed var(--teal); color: var(--teal); padding: 9px; font-size: 12px; font-weight: 600; margin-bottom: 14px; }
+  .ol-add:hover { background: color-mix(in srgb, var(--teal) 10%, transparent); }
+  .ol-view-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .ol-view-table th { text-align: left; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--steel); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+  .ol-view-table td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  @media (max-width: 620px) { .ol-item-grid { grid-template-columns: 1fr; } }
 
   /* ---------- Calendar view ---------- */
   .view-toggle { display: flex; gap: 10px; align-items: center; }
@@ -849,7 +874,10 @@
           <button class="btn-clear" id="clear-event-btn">Clear</button>
         </div>
       </div>
-      <button class="btn-clear" id="sfo-toggle-btn" title="Show only entries using SFO" style="margin-left:auto;">SFO</button>
+      <div style="margin-left:auto; display:flex; gap:6px;">
+        <button class="btn-clear" id="approval-toggle-btn" title="Show Outreach entries waiting on approval">Awaiting approval</button>
+        <button class="btn-clear" id="sfo-toggle-btn" title="Show only entries using SFO">SFO</button>
+      </div>
     </div>
 
     <div class="summary-line" id="summary-line">0 entries shown</div>
@@ -1269,9 +1297,9 @@
       { key: 'OR_PrimaryEmail', label: 'Primary email' },
       { key: 'OR_NumStudents', label: 'Number of students', type: 'number' },
       { key: 'OR_GradeLevel', label: 'Grade level' },
-      { key: 'OR_EventStartTimes', label: 'Event start time(s)' },
-      { key: 'OR_AlternateDates', label: 'Alternate dates' },
-      { key: 'OR_Program', label: 'Program' },
+      { key: 'OR_EventStartTimes', label: 'Event start time(s)', derived: true },
+      { key: 'OR_AlternateDates', label: 'Alternate dates (flexible note)' },
+      { key: 'OR_Program', label: 'Program', derived: true },
       { key: 'OR_ProposalStatus', label: 'Proposal status', type: 'select', options: ['No Proposal', 'Proposal Created', 'Proposal Sent'] },
       { key: 'OR_CartNum', label: 'Cart #' },
       { key: 'UsingSFO', label: 'Using SFO', type: 'select', options: ['No', 'Yes'] },
@@ -1308,6 +1336,7 @@
   };
   let searchQuery = '';
   let sfoOnly = false;
+  let awaitingOnly = false;
   let viewMode = 'table';
   // Only this many rows are drawn at a time; the rest come in with "Show more". Filtering, searching,
   // sorting and Export still work on every entry; only the drawing is capped.
@@ -1540,6 +1569,7 @@
       dateInRange(r.InquiryDate, filters.InquiryFrom, filters.InquiryTo) &&
       dateInRange(r.EventDate, filters.EventFrom, filters.EventTo) &&
       (!sfoOnly || r.UsingSFO === 'Yes') &&
+      (!awaitingOnly || approvalState(r) === 'wait' || approvalState(r) === 'changed') &&
       recordMatchesSearch(r, query)
     );
   }
@@ -1565,7 +1595,7 @@
         <td>${escapeHtml(r.Rep || '—')}</td>
         <td><span class="${badgeClass(r.Status)}">${escapeHtml(r.Status || '—')}</span></td>
         <td><span style="color:${LOCATION_COLORS[r.Location] || 'inherit'}; font-weight:600;">${escapeHtml(getTableLocationDisplay(r))}</span></td>
-        <td>${escapeHtml(getTableGuestDisplay(r))}</td>
+        <td>${escapeHtml(getTableGuestDisplay(r))}${approvalBadgeHtml(r)}</td>
         <td class="mono">${formatDateDisplay(r.EventDate)}</td>
         <td class="mono calltime-col">${escapeHtml(r.CallTime || '—')}</td>
         <td class="notes" title="${escapeHtml(r.Notes || '')}">${escapeHtml(r.Notes || '—')}</td>
@@ -1599,7 +1629,7 @@
     const setKey = s => Array.from(s).sort().join(',');
     return [setKey(filters.ProgramType), setKey(filters.Rep), setKey(filters.Status), setKey(filters.Location),
       filters.InquiryFrom, filters.InquiryTo, filters.EventFrom, filters.EventTo,
-      searchQuery.trim().toLowerCase(), sortKey, sortDir, sfoOnly].join('|');
+      searchQuery.trim().toLowerCase(), sortKey, sortDir, sfoOnly, awaitingOnly].join('|');
   }
 
   function updateRowSummary(shownCount, total) {
@@ -2030,6 +2060,223 @@
     return wrap;
   }
 
+  // ---------- Outreach: requested dates, date/program line items, approval ----------
+  const APPROVAL_OPTIONS = [['', 'Awaiting approval'], ['Yes', 'Approved'], ['Changed', 'Changed since approval']];
+  let olItems = [];
+  let olRequested = [];
+
+  // Where an entry stands on approval. Only entries that have a proposal out count as "waiting";
+  // an early inquiry that hasn't reached the proposal stage shows nothing at all.
+  function approvalState(r) {
+    if (!r || r.ProgramType !== 'Outreach') return '';
+    if (r.OR_Approved === 'Yes') return 'ok';
+    if (r.OR_Approved === 'Changed') return 'changed';
+    const hasProposal = r.OR_ProposalStatus === 'Proposal Created' || r.OR_ProposalStatus === 'Proposal Sent';
+    const closed = r.Status === 'Cancelled' || r.Status === 'Not Interested';
+    return hasProposal && !closed ? 'wait' : '';
+  }
+  function approvalBadgeHtml(r) {
+    const st = approvalState(r);
+    if (!st) return '';
+    const label = { ok: 'Approved', wait: 'Awaiting approval', changed: 'Changed since approval' }[st];
+    return `<span class="badge approval-badge ap-${st}">${label}</span>`;
+  }
+
+  // "13:00" -> "1:00". Matches how times were already typed ("9:20 10:20"); only odd hours get AM/PM.
+  function fmtClock(hhmm) {
+    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return '';
+    const h24 = parseInt(m[1], 10);
+    if (h24 >= 7 && h24 <= 18) return (h24 % 12 === 0 ? 12 : h24 % 12) + ':' + m[2];
+    return (h24 % 12 === 0 ? 12 : h24 % 12) + ':' + m[2] + ' ' + (h24 >= 12 ? 'PM' : 'AM');
+  }
+  function fmtDateShort(d) {
+    const x = new Date(d + 'T12:00:00');
+    return isNaN(x) ? String(d) : x.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  // Older entries typed times as free text ("9:20 10:20", "9:30 AM, 1:00 PM"). Split those into separate times.
+  function parseLegacyTimes(text) {
+    const out = [];
+    String(text || '').split(/[,;\s]+/).filter(Boolean).forEach(tok => {
+      if (/^(am|pm)$/i.test(tok) && out.length) out[out.length - 1] += ' ' + tok.toUpperCase();
+      else out.push(tok);
+    });
+    return out;
+  }
+  function blankItem() { return { date: '', program: '', times: [], capacity: '' }; }
+  function normItem(it) {
+    return {
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(it.date || '')) ? String(it.date) : '',
+      program: String(it.program || '').trim(),
+      times: Array.isArray(it.times) ? it.times.map(t => String(t).trim()).filter(Boolean) : [],
+      capacity: String(it.capacity === undefined || it.capacity === null ? '' : it.capacity).trim()
+    };
+  }
+  function itemHasContent(it) { return !!(it.date || it.program || it.times.length || it.capacity); }
+  function normList(arr) { return arr.map(normItem).filter(itemHasContent); }
+  // An entry saved before line items existed is shown as one block built from its old fields.
+  function getLineItems(record) {
+    if (record && record.OR_LineItems) {
+      try {
+        const arr = JSON.parse(record.OR_LineItems);
+        if (Array.isArray(arr) && arr.length) return arr.map(normItem);
+      } catch (e) { /* fall through to the old fields */ }
+    }
+    if (record && (record.EventDate || record.OR_Program || record.OR_EventStartTimes)) {
+      return [normItem({
+        date: toDateInput(record.EventDate),
+        program: record.OR_Program || '',
+        times: parseLegacyTimes(cleanTextValue(record.OR_EventStartTimes))
+      })];
+    }
+    return [blankItem()];
+  }
+  function getRequested(record) {
+    return String((record && record.OR_RequestedDates) || '').split(/[,;\s]+/).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  }
+  // The older single fields stay filled in (from the blocks) so sorting, filters, search and export keep working.
+  function deriveOutreachFields(items, requested) {
+    const dates = items.map(i => i.date).filter(Boolean).sort();
+    const programs = [], times = [];
+    items.forEach(i => {
+      if (i.program && programs.indexOf(i.program) === -1) programs.push(i.program);
+      i.times.forEach(t => { if (times.indexOf(t) === -1) times.push(t); });
+    });
+    return { EventDate: dates[0] || requested[0] || '', OR_Program: programs.join(' + '), OR_EventStartTimes: times.join(', ') };
+  }
+  // Date, program, times or location changing after approval sends the entry back for another look.
+  function outreachKeyChanged(old, rec) {
+    if ((old.Location || '') !== (rec.Location || '')) return true;
+    return JSON.stringify(normList(getLineItems(old))) !== (rec.OR_LineItems || '[]');
+  }
+  function programSuggestions() {
+    const set = new Set();
+    allRecords.forEach(r => { String(r.OR_Program || '').split(' + ').forEach(p => { if (p.trim()) set.add(p.trim()); }); });
+    return Array.from(set).sort();
+  }
+
+  function renderOutreachExtras(container, record, altField) {
+    olItems = getLineItems(record);
+    olRequested = getRequested(record);
+
+    const mk = (tag, cls, id) => { const n = document.createElement(tag); if (cls) n.className = cls; if (id) n.id = id; return n; };
+    const h1 = mk('div', 'subsection-divider ol-full'); h1.textContent = 'Requested dates (from the guest)';
+    container.appendChild(h1);
+    container.appendChild(mk('div', 'ol-full', 'ol-req'));
+    if (altField) { const row = buildFieldRow(altField, record); row.classList.add('ol-full'); container.appendChild(row); }
+    const h2 = mk('div', 'subsection-divider ol-full'); h2.textContent = 'Dates and programs';
+    container.appendChild(h2);
+    container.appendChild(mk('div', 'ol-full', 'ol-items'));
+    const h3 = mk('div', 'subsection-divider ol-full'); h3.textContent = 'Approval';
+    container.appendChild(h3);
+
+    const apRow = mk('div', 'form-row ol-full');
+    const lab = document.createElement('label'); lab.textContent = 'Approval';
+    const sel = mk('select', '', 'ol-approved');
+    APPROVAL_OPTIONS.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); });
+    sel.value = (record && record.OR_Approved) || '';
+    apRow.appendChild(lab); apRow.appendChild(sel);
+    if (record && record.OR_ApprovedOn && record.OR_Approved) {
+      const note = mk('div', 'ol-hint'); note.textContent = 'Approved ' + formatDateDisplay(record.OR_ApprovedOn).replace(/<[^>]*>/g, '');
+      apRow.appendChild(note);
+    }
+    container.appendChild(apRow);
+    drawRequested();
+    drawItems();
+  }
+
+  function drawRequested() {
+    const box = el('ol-req');
+    if (!box) return;
+    box.innerHTML = `<div class="ol-chips">${olRequested.length
+      ? olRequested.map((d, i) => `<span class="ol-chip">${escapeHtml(fmtDateShort(d))}<button type="button" class="ol-x" data-req-rm="${i}" aria-label="Remove date">&times;</button></span>`).join('')
+      : '<span class="ol-hint">None added yet</span>'}</div>
+      <div class="ol-addrow"><input type="date" id="ol-req-input"><button type="button" class="btn-clear" id="ol-req-add">Add date</button></div>`;
+    box.querySelectorAll('[data-req-rm]').forEach(b => b.onclick = () => { olRequested.splice(+b.dataset.reqRm, 1); drawRequested(); });
+    el('ol-req-add').onclick = () => {
+      const v = el('ol-req-input').value;
+      if (v && olRequested.indexOf(v) === -1) { olRequested.push(v); drawRequested(); }
+    };
+  }
+
+  function drawItems() {
+    const box = el('ol-items');
+    if (!box) return;
+    const progs = programSuggestions();
+    box.innerHTML = olItems.map((it, i) => {
+      const n = it.times.length;
+      return `<div class="ol-item">
+        <div class="ol-item-hd"><span>Date ${i + 1}</span>${olItems.length > 1 ? `<button type="button" class="ol-x" data-item-rm="${i}" aria-label="Remove this date">&times;</button>` : ''}</div>
+        <div class="ol-item-grid">
+          <div class="form-row"><label>Date</label><input type="date" data-i="${i}" data-f="date" value="${escapeHtml(it.date)}"></div>
+          <div class="form-row"><label>Program</label><input type="text" list="ol-progs" data-i="${i}" data-f="program" value="${escapeHtml(it.program)}"></div>
+          <div class="form-row"><label>Capacity per session</label><input type="text" data-i="${i}" data-f="capacity" value="${escapeHtml(it.capacity)}"></div>
+          <div class="form-row"><label>Times (${n} session${n === 1 ? '' : 's'})</label>
+            <div class="ol-chips" style="margin:0 0 6px;">${it.times.map((t, j) => `<span class="ol-chip">${escapeHtml(t)}<button type="button" class="ol-x" data-time-rm="${i}:${j}" aria-label="Remove time">&times;</button></span>`).join('')}</div>
+            <div class="ol-addrow" style="margin:0;"><input type="time" data-time-input="${i}"><button type="button" class="btn-clear" data-time-add="${i}">Add time</button></div>
+          </div>
+        </div></div>`;
+    }).join('') + `<button type="button" class="ol-add" id="ol-add-item">+ Add new date</button><datalist id="ol-progs">${progs.map(p => `<option value="${escapeHtml(p)}">`).join('')}</datalist>`;
+
+    box.querySelectorAll('[data-f]').forEach(inp => inp.oninput = () => { olItems[+inp.dataset.i][inp.dataset.f] = inp.value; });
+    box.querySelectorAll('[data-item-rm]').forEach(b => b.onclick = () => { olItems.splice(+b.dataset.itemRm, 1); drawItems(); });
+    box.querySelectorAll('[data-time-rm]').forEach(b => b.onclick = () => {
+      const [i, j] = b.dataset.timeRm.split(':').map(Number); olItems[i].times.splice(j, 1); drawItems();
+    });
+    box.querySelectorAll('[data-time-add]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.timeAdd;
+      const t = fmtClock(box.querySelector(`[data-time-input="${i}"]`).value);
+      if (t && olItems[i].times.indexOf(t) === -1) { olItems[i].times.push(t); drawItems(); }
+    });
+    el('ol-add-item').onclick = () => { olItems.push(blankItem()); drawItems(); };
+  }
+
+  // Called by Save for Outreach entries: packs the blocks into the sheet columns and decides approval.
+  function applyOutreachSave(record, oldRecord) {
+    const items = normList(olItems);
+    const d = deriveOutreachFields(items, olRequested);
+    record.OR_LineItems = items.length ? JSON.stringify(items) : '';
+    record.OR_RequestedDates = olRequested.join(', ');
+    record.EventDate = d.EventDate;
+    record.OR_Program = d.OR_Program;
+    record.OR_EventStartTimes = d.OR_EventStartTimes;
+
+    const prev = oldRecord ? (oldRecord.OR_Approved || '') : '';
+    let ap = el('ol-approved').value;
+    if (oldRecord && prev === 'Yes' && ap === 'Yes' && outreachKeyChanged(oldRecord, record)) ap = 'Changed';
+    record.OR_Approved = ap;
+    if (ap === 'Yes' && prev !== 'Yes') record.OR_ApprovedOn = new Date().toISOString();
+    else if (ap === '') record.OR_ApprovedOn = '';
+    return record;
+  }
+
+  function outreachViewHtml(record) {
+    let html = '';
+    const st = approvalState(record);
+    const label = { ok: 'Approved', wait: 'Awaiting approval', changed: 'Changed since approval' }[st];
+    if (label) {
+      html += '<div class="view-section-title">Approval</div><div class="view-grid">';
+      html += vField('Status', label);
+      if (record.OR_Approved && record.OR_ApprovedOn) html += vField('Approved on', formatDateDisplay(record.OR_ApprovedOn).replace(/<[^>]*>/g, ''));
+      html += '</div>';
+    }
+    const requested = getRequested(record);
+    if (requested.length) {
+      html += '<div class="view-section-title">Requested dates</div><div class="view-grid">';
+      html += vField('', requested.map(fmtDateShort).join('\n'), { full: true, notes: true });
+      html += '</div>';
+    }
+    const items = normList(getLineItems(record));
+    if (items.length) {
+      html += '<div class="view-section-title">Dates and programs</div><div class="view-grid"><div class="view-field full"><table class="ol-view-table"><tr><th>Date</th><th>Program</th><th>Times</th><th>Capacity</th></tr>';
+      items.forEach(it => {
+        html += `<tr><td>${it.date ? escapeHtml(fmtDateShort(it.date)) : '—'}</td><td>${escapeHtml(it.program || '—')}</td><td>${escapeHtml(it.times.join(', ') || '—')}</td><td>${escapeHtml(it.capacity || '—')}</td></tr>`;
+      });
+      html += '</table></div></div>';
+    }
+    return html;
+  }
+
   function renderTypeFields(type, record) {
     closeTimePopover();
     const container = el('type-fields-container');
@@ -2050,6 +2297,12 @@
           if (byKey[key]) container.appendChild(buildFieldRow(byKey[key], record));
         });
       });
+    } else if (type === 'Outreach') {
+      // Program and start times now come from the date/program blocks below, and the flexible
+      // note sits with the requested dates, so none of those three show up in this plain list.
+      fields.filter(f => !f.derived && f.key !== 'OR_AlternateDates')
+        .forEach(f => container.appendChild(buildFieldRow(f, record)));
+      renderOutreachExtras(container, record, fields.find(f => f.key === 'OR_AlternateDates'));
     } else {
       fields.forEach(f => container.appendChild(buildFieldRow(f, record)));
     }
@@ -2095,6 +2348,7 @@
     const defaultLocation = type === 'Outreach' ? 'Outreach' : 'DPS';
     el('f-location').value = record ? record.Location || defaultLocation : (filters.Location.size === 1 ? Array.from(filters.Location)[0] : defaultLocation);
     el('f-eventdate').value = record ? toDateInput(record.EventDate) : '';
+    el('f-eventdate').closest('.form-row').style.display = type === 'Outreach' ? 'none' : '';
     el('f-inquirydate').value = record ? toDateInput(record.InquiryDate) : (new Date().toISOString().slice(0,10));
     el('f-notes').value = record ? record.Notes || '' : '';
 
@@ -2130,6 +2384,7 @@
     document.querySelectorAll('#type-fields-container [data-key]').forEach(input => {
       record[input.dataset.key] = input.value;
     });
+    if (type === 'Outreach') applyOutreachSave(record, id ? allRecords.find(x => x.ID === id) : null);
 
     if (!record.GuestName) { alert((GUEST_LABELS[type] || 'Guest name') + ' is required.'); return; }
     if (!record.Rep) { alert('Please select a Team Member before saving.'); return; }
@@ -2263,6 +2518,13 @@
     html += vField('Headcount', computeHeadcount(record));
     html += '</div>';
 
+    let showedLineItems = false;
+    if (type === 'Outreach') {
+      const extra = outreachViewHtml(record);
+      html += extra;
+      showedLineItems = extra.indexOf('Dates and programs') !== -1;
+    }
+
     const fields = TYPE_FIELDS[type] || [];
     const sections = TYPE_SECTIONS[type];
 
@@ -2282,7 +2544,10 @@
     } else {
       if (fields.length) {
         html += '<div class="view-section-title">Program details</div><div class="view-grid">';
-        fields.forEach(f => { html += vField(f.label, cleanTextValue(record[f.key])); });
+        fields.forEach(f => {
+          if (f.derived && showedLineItems) return; // already shown in the table above
+          html += vField(f.label, cleanTextValue(record[f.key]));
+        });
         html += '</div>';
       }
       html += '<div class="view-section-title">Notes</div><div class="view-grid">';
@@ -2361,6 +2626,11 @@
     }
     el('filter-inquiry-from').value = filters.InquiryFrom;
     el('filter-inquiry-to').value = filters.InquiryTo;
+    renderTable();
+  };
+  el('approval-toggle-btn').onclick = () => {
+    awaitingOnly = !awaitingOnly;
+    el('approval-toggle-btn').classList.toggle('active', awaitingOnly);
     renderTable();
   };
   el('sfo-toggle-btn').onclick = () => {

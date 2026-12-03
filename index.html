@@ -467,17 +467,21 @@
   .btn-clear:hover { color: var(--ink); border-color: var(--steel); }
   #today-inquiry-btn.active,
   #approval-toggle-btn.active,
+  #ready-toggle-btn.active,
   #sfo-toggle-btn.active {
     background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600;
   }
   #today-inquiry-btn.active:hover,
   #approval-toggle-btn.active:hover,
+  #ready-toggle-btn.active:hover,
   #sfo-toggle-btn.active:hover { color: #fff; }
 
   /* ---------- Outreach: approval badge, requested dates, date/program line items ---------- */
   .approval-badge { margin-left: 8px; vertical-align: middle; white-space: nowrap; }
   .ap-ok { background: color-mix(in srgb, var(--badge-green) 16%, transparent); color: var(--badge-green); }
   .ap-wait { background: color-mix(in srgb, var(--badge-orange) 16%, transparent); color: var(--badge-orange); }
+  .ap-guest { background: color-mix(in srgb, var(--teal) 16%, transparent); color: var(--teal-deep, var(--teal)); }
+  .ap-ready { background: var(--badge-green); color: #fff; }
   .ap-changed { background: color-mix(in srgb, var(--badge-red) 16%, transparent); color: var(--badge-red); }
   .ol-full { grid-column: 1 / -1; }
   .ol-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
@@ -884,6 +888,7 @@
       </div>
       <div style="margin-left:auto; display:flex; gap:6px;">
         <button class="btn-clear" id="approval-toggle-btn" title="Show Outreach entries waiting on approval">Awaiting approval</button>
+        <button class="btn-clear" id="ready-toggle-btn" title="Show Outreach entries that are approved and confirmed by the guest, ready to be booked">Ready to book</button>
         <button class="btn-clear" id="sfo-toggle-btn" title="Show only entries using SFO">SFO</button>
       </div>
     </div>
@@ -1344,6 +1349,7 @@
   let searchQuery = '';
   let sfoOnly = false;
   let awaitingOnly = false;
+  let readyOnly = false;
   let viewMode = 'table';
   // Only this many rows are drawn at a time; the rest come in with "Show more". Filtering, searching,
   // sorting and Export still work on every entry; only the drawing is capped.
@@ -1577,6 +1583,7 @@
       dateInRange(r.EventDate, filters.EventFrom, filters.EventTo) &&
       (!sfoOnly || r.UsingSFO === 'Yes') &&
       (!awaitingOnly || approvalState(r) === 'wait' || approvalState(r) === 'changed') &&
+      (!readyOnly || isReadyToBook(r)) &&
       recordMatchesSearch(r, query)
     );
   }
@@ -1636,7 +1643,7 @@
     const setKey = s => Array.from(s).sort().join(',');
     return [setKey(filters.ProgramType), setKey(filters.Rep), setKey(filters.Status), setKey(filters.Location),
       filters.InquiryFrom, filters.InquiryTo, filters.EventFrom, filters.EventTo,
-      searchQuery.trim().toLowerCase(), sortKey, sortDir, sfoOnly, awaitingOnly].join('|');
+      searchQuery.trim().toLowerCase(), sortKey, sortDir, sfoOnly, awaitingOnly, readyOnly].join('|');
   }
 
   function updateRowSummary(shownCount, total) {
@@ -2086,11 +2093,24 @@
     if (r.OR_Approved) return r.OR_Approved;
     return r.OR_ProposalStatus === 'Proposal Created' || r.OR_ProposalStatus === 'Proposal Sent' ? 'Waiting' : '';
   }
+  // Guest confirmation is its own track: '' (not sent), Sent, Confirmed, Changes (guest asked for changes).
+  const GUEST_OPTIONS = [['', 'Not sent to guest'], ['Sent', 'Sent to guest'], ['Confirmed', 'Guest confirmed'], ['Changes', 'Guest requested changes']];
+  const GUEST_BADGES = { Sent: ['Sent to guest', 'guest'], Confirmed: ['Guest confirmed', 'ok'], Changes: ['Guest changes', 'changed'] };
+  // Ready to book = approved by the outreach reviewer AND confirmed by the guest, and not already booked or closed.
+  // It's worked out on the spot, never stored, so it can't fall out of sync.
+  function isReadyToBook(r) {
+    if (!r || r.ProgramType !== 'Outreach') return false;
+    const done = ['Booked', 'Paid', 'Cancelled', 'Not Interested'].indexOf(r.Status) !== -1;
+    return !done && r.OR_Approved === 'Yes' && r.OR_GuestStatus === 'Confirmed';
+  }
   function approvalBadgeHtml(r) {
+    if (isReadyToBook(r)) return '<span class="badge approval-badge ap-ready">Ready to book</span>';
+    let html = '';
     const st = approvalState(r);
-    if (!st) return '';
-    const label = { ok: 'Approved', wait: 'Awaiting approval', changed: 'Revisions needed' }[st];
-    return `<span class="badge approval-badge ap-${st}">${label}</span>`;
+    if (st) html += `<span class="badge approval-badge ap-${st}">${{ ok: 'Approved', wait: 'Awaiting approval', changed: 'Revisions needed' }[st]}</span>`;
+    const g = r && r.ProgramType === 'Outreach' ? GUEST_BADGES[r.OR_GuestStatus] : null;
+    if (g) html += `<span class="badge approval-badge ap-${g[1] === 'ok' ? 'ok' : g[1]}">${g[0]}</span>`;
+    return html;
   }
 
   // "13:00" -> "1:00". Matches how times were already typed ("9:20 10:20"); only odd hours get AM/PM.
@@ -2221,6 +2241,19 @@
       apRow.appendChild(note);
     }
     container.appendChild(apRow);
+    const gRow = mk('div', 'form-row ol-full');
+    const gLab = document.createElement('label'); gLab.textContent = 'Guest confirmation';
+    const gSel = mk('select', '', 'ol-guest');
+    GUEST_OPTIONS.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; gSel.appendChild(o); });
+    gSel.value = (record && record.OR_GuestStatus) || '';
+    gRow.appendChild(gLab); gRow.appendChild(gSel);
+    const gDate = record && (record.OR_GuestStatus === 'Confirmed' ? record.OR_GuestConfirmedOn : record.OR_GuestStatus === 'Sent' ? record.OR_GuestSentOn : '');
+    if (gDate) {
+      const note = mk('div', 'ol-hint');
+      note.textContent = (record.OR_GuestStatus === 'Confirmed' ? 'Confirmed ' : 'Sent ') + formatDateDisplay(gDate).replace(/<[^>]*>/g, '');
+      gRow.appendChild(note);
+    }
+    container.appendChild(gRow);
     legacyStudents = record && record.OR_NumStudents ? Number(record.OR_NumStudents) || 0 : 0;
     drawItems();
   }
@@ -2295,6 +2328,16 @@
     record.OR_Approved = ap;
     if (ap === 'Yes' && prev !== 'Yes') record.OR_ApprovedOn = new Date().toISOString();
     else if (ap === '' || ap === 'Waiting') record.OR_ApprovedOn = '';
+
+    // Guest confirmation: stamp the date when the status moves, clear dates that no longer apply.
+    const gPrev = oldRecord ? (oldRecord.OR_GuestStatus || '') : '';
+    const gs = el('ol-guest').value;
+    record.OR_GuestStatus = gs;
+    const nowIso = new Date().toISOString();
+    if (gs === '') { record.OR_GuestSentOn = ''; record.OR_GuestConfirmedOn = ''; }
+    else if (gs === 'Sent') { if (gPrev !== 'Sent') record.OR_GuestSentOn = nowIso; record.OR_GuestConfirmedOn = ''; }
+    else if (gs === 'Confirmed') { if (gPrev !== 'Confirmed') record.OR_GuestConfirmedOn = nowIso; }
+    else if (gs === 'Changes') { record.OR_GuestConfirmedOn = ''; }
     return record;
   }
 
@@ -2306,6 +2349,14 @@
       html += '<div class="view-section-title">Approval</div><div class="view-grid">';
       html += vField('Status', label);
       if (record.OR_Approved && record.OR_ApprovedOn) html += vField('Approved on', formatDateDisplay(record.OR_ApprovedOn).replace(/<[^>]*>/g, ''));
+      html += '</div>';
+    }
+    const gOpt = GUEST_OPTIONS.find(o => o[0] === (record.OR_GuestStatus || ''));
+    if (record.OR_GuestStatus && gOpt) {
+      html += '<div class="view-section-title">Guest confirmation</div><div class="view-grid">';
+      html += vField('Status', isReadyToBook(record) ? gOpt[1] + ' (ready to book)' : gOpt[1]);
+      if (record.OR_GuestSentOn) html += vField('Sent on', formatDateDisplay(record.OR_GuestSentOn).replace(/<[^>]*>/g, ''));
+      if (record.OR_GuestConfirmedOn) html += vField('Confirmed on', formatDateDisplay(record.OR_GuestConfirmedOn).replace(/<[^>]*>/g, ''));
       html += '</div>';
     }
     const items = normList(getLineItems(record));
@@ -2673,6 +2724,11 @@
   el('approval-toggle-btn').onclick = () => {
     awaitingOnly = !awaitingOnly;
     el('approval-toggle-btn').classList.toggle('active', awaitingOnly);
+    renderTable();
+  };
+  el('ready-toggle-btn').onclick = () => {
+    readyOnly = !readyOnly;
+    el('ready-toggle-btn').classList.toggle('active', readyOnly);
     renderTable();
   };
   el('sfo-toggle-btn').onclick = () => {

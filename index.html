@@ -491,6 +491,14 @@
   .ol-item-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--teal); }
   .ol-item-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
   .ol-add { all: unset; box-sizing: border-box; width: 100%; text-align: center; cursor: pointer; border: 1px dashed var(--teal); color: var(--teal); padding: 9px; font-size: 12px; font-weight: 600; margin-bottom: 14px; }
+  .ol-sess { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .ol-sess input { flex: 1; min-width: 0; }
+  .ol-sess-hd { margin-bottom: 2px; }
+  .ol-sess-hd span { flex: 1; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--steel-soft, var(--steel)); }
+  .ol-sess-hd .ol-x-gap { flex: none; }
+  .ol-x-gap { width: 25px; flex: none; }
+  .ol-sess-add { margin-top: 2px; align-self: flex-start; }
+  .ol-total { font-size: 12px; font-weight: 600; color: var(--steel); margin: -2px 0 14px; }
   .ol-add:hover { background: color-mix(in srgb, var(--teal) 10%, transparent); }
   .ol-view-table { width: 100%; border-collapse: collapse; font-size: 13px; }
   .ol-view-table th { text-align: left; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--steel); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
@@ -1295,12 +1303,11 @@
       { key: 'OR_PrimaryContact', label: 'Primary contact' },
       { key: 'OR_PrimaryNumber', label: 'Primary number' },
       { key: 'OR_PrimaryEmail', label: 'Primary email' },
-      { key: 'OR_NumStudents', label: 'Number of students', type: 'number' },
+      { key: 'OR_NumStudents', label: 'Number of students', type: 'number', autoTotal: true },
       { key: 'OR_GradeLevel', label: 'Grade level' },
       { key: 'OR_EventStartTimes', label: 'Event start time(s)', derived: true },
-      { key: 'OR_AlternateDates', label: 'Alternate dates (flexible note)' },
+      { key: 'OR_AlternateDates', label: 'Other date notes (flexible)' },
       { key: 'OR_Program', label: 'Program', derived: true },
-      { key: 'OR_ProposalStatus', label: 'Proposal status', type: 'select', options: ['No Proposal', 'Proposal Created', 'Proposal Sent'] },
       { key: 'OR_CartNum', label: 'Cart #' },
       { key: 'UsingSFO', label: 'Using SFO', type: 'select', options: ['No', 'Yes'] },
       { key: 'ASCARName', label: 'ASCAR name' },
@@ -2060,10 +2067,9 @@
     return wrap;
   }
 
-  // ---------- Outreach: requested dates, date/program line items, approval ----------
-  const APPROVAL_OPTIONS = [['', 'Awaiting approval'], ['Yes', 'Approved'], ['Changed', 'Changed since approval']];
+  // ---------- Outreach: date/program blocks (each with its own alternate dates), approval ----------
+  const APPROVAL_OPTIONS = [['', 'Not sent for approval'], ['Waiting', 'Awaiting approval'], ['Yes', 'Approved'], ['Changed', 'Changed since approval']];
   let olItems = [];
-  let olRequested = [];
 
   // Where an entry stands on approval. Only entries that have a proposal out count as "waiting";
   // an early inquiry that hasn't reached the proposal stage shows nothing at all.
@@ -2071,9 +2077,14 @@
     if (!r || r.ProgramType !== 'Outreach') return '';
     if (r.OR_Approved === 'Yes') return 'ok';
     if (r.OR_Approved === 'Changed') return 'changed';
-    const hasProposal = r.OR_ProposalStatus === 'Proposal Created' || r.OR_ProposalStatus === 'Proposal Sent';
     const closed = r.Status === 'Cancelled' || r.Status === 'Not Interested';
-    return hasProposal && !closed ? 'wait' : '';
+    return effectiveApproval(r) === 'Waiting' && !closed ? 'wait' : '';
+  }
+  // The Proposal status field is gone. Entries that were marked Proposal Created or Sent under it
+  // count as awaiting approval, so nothing already in the pipeline drops off the list.
+  function effectiveApproval(r) {
+    if (r.OR_Approved) return r.OR_Approved;
+    return r.OR_ProposalStatus === 'Proposal Created' || r.OR_ProposalStatus === 'Proposal Sent' ? 'Waiting' : '';
   }
   function approvalBadgeHtml(r) {
     const st = approvalState(r);
@@ -2094,6 +2105,10 @@
     const x = new Date(d + 'T12:00:00');
     return isNaN(x) ? String(d) : x.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   }
+  function fmtDateTiny(d) {
+    const x = new Date(d + 'T12:00:00');
+    return isNaN(x) ? String(d) : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
   // Older entries typed times as free text ("9:20 10:20", "9:30 AM, 1:00 PM"). Split those into separate times.
   function parseLegacyTimes(text) {
     const out = [];
@@ -2103,51 +2118,79 @@
     });
     return out;
   }
-  function blankItem() { return { date: '', program: '', times: [], capacity: '' }; }
+  const isoDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+  function blankSession() { return { time: '', headcount: '' }; }
+  function blankItem() { return { date: '', alternates: [], program: '', sessions: [blankSession()] }; }
+  function normSession(x) {
+    return { time: String(x.time || '').trim(), headcount: String(x.headcount === undefined || x.headcount === null ? '' : x.headcount).trim() };
+  }
+  function sessionHasContent(x) { return !!(x.time || x.headcount); }
   function normItem(it) {
+    let sessions;
+    if (Array.isArray(it.sessions)) sessions = it.sessions.map(normSession);
+    else {
+      // An earlier version kept a plain list of times with one headcount for the whole date.
+      const hc = it.headcount !== undefined && it.headcount !== null ? it.headcount : it.capacity;
+      sessions = (Array.isArray(it.times) ? it.times : []).map(t => normSession({ time: t, headcount: hc }));
+    }
     return {
-      date: /^\d{4}-\d{2}-\d{2}$/.test(String(it.date || '')) ? String(it.date) : '',
+      date: isoDate(it.date) ? String(it.date) : '',
+      alternates: Array.isArray(it.alternates) ? it.alternates.filter(isoDate).map(String) : [],
       program: String(it.program || '').trim(),
-      times: Array.isArray(it.times) ? it.times.map(t => String(t).trim()).filter(Boolean) : [],
-      capacity: String(it.capacity === undefined || it.capacity === null ? '' : it.capacity).trim()
+      sessions: sessions.filter(sessionHasContent)
     };
   }
-  function itemHasContent(it) { return !!(it.date || it.program || it.times.length || it.capacity); }
+  function itemHasContent(it) { return !!(it.date || it.alternates.length || it.program || it.sessions.length); }
   function normList(arr) { return arr.map(normItem).filter(itemHasContent); }
-  // An entry saved before line items existed is shown as one block built from its old fields.
+  const sessionTimes = it => it.sessions.map(x => x.time).filter(Boolean);
+  // An entry saved before date blocks existed is shown as one block built from its old fields.
   function getLineItems(record) {
+    let items = null;
     if (record && record.OR_LineItems) {
       try {
         const arr = JSON.parse(record.OR_LineItems);
-        if (Array.isArray(arr) && arr.length) return arr.map(normItem);
+        if (Array.isArray(arr) && arr.length) items = arr.map(normItem);
       } catch (e) { /* fall through to the old fields */ }
     }
-    if (record && (record.EventDate || record.OR_Program || record.OR_EventStartTimes)) {
-      return [normItem({
+    if (!items && record && (record.EventDate || record.OR_Program || record.OR_EventStartTimes)) {
+      items = [normItem({
         date: toDateInput(record.EventDate),
         program: record.OR_Program || '',
         times: parseLegacyTimes(cleanTextValue(record.OR_EventStartTimes))
       })];
     }
-    return [blankItem()];
+    if (!items) items = [blankItem()];
+    // A short-lived earlier layout kept requested dates in their own list; fold them in as alternates.
+    const old = String((record && record.OR_RequestedDates) || '').split(/[,;\s]+/).filter(isoDate);
+    if (old.length && items.length === 1 && !items[0].alternates.length) {
+      items[0].alternates = old.filter(d => d !== items[0].date);
+    }
+    items.forEach(it => { if (!it.sessions.length) it.sessions = [blankSession()]; });
+    return items;
   }
-  function getRequested(record) {
-    return String((record && record.OR_RequestedDates) || '').split(/[,;\s]+/).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  // Total headcount is every session's headcount added up.
+  function sessionTotal(items) {
+    return items.reduce((sum, it) => sum + it.sessions.reduce((a, x) => a + (Number(x.headcount) || 0), 0), 0);
   }
   // The older single fields stay filled in (from the blocks) so sorting, filters, search and export keep working.
-  function deriveOutreachFields(items, requested) {
+  function deriveOutreachFields(items) {
     const dates = items.map(i => i.date).filter(Boolean).sort();
     const programs = [], times = [];
     items.forEach(i => {
       if (i.program && programs.indexOf(i.program) === -1) programs.push(i.program);
-      i.times.forEach(t => { if (times.indexOf(t) === -1) times.push(t); });
+      sessionTimes(i).forEach(t => { if (times.indexOf(t) === -1) times.push(t); });
     });
-    return { EventDate: dates[0] || requested[0] || '', OR_Program: programs.join(' + '), OR_EventStartTimes: times.join(', ') };
+    const firstAlt = items.length && items[0].alternates.length ? items[0].alternates.slice().sort()[0] : '';
+    return { EventDate: dates[0] || firstAlt || '', OR_Program: programs.join(' + '), OR_EventStartTimes: times.join(', ') };
   }
   // Date, program, times or location changing after approval sends the entry back for another look.
+  // Alternate dates and headcounts are left out on purpose; they don't change what was approved.
   function outreachKeyChanged(old, rec) {
     if ((old.Location || '') !== (rec.Location || '')) return true;
-    return JSON.stringify(normList(getLineItems(old))) !== (rec.OR_LineItems || '[]');
+    const core = list => JSON.stringify(normList(list).map(i => ({ date: i.date, program: i.program, times: sessionTimes(i) })));
+    let newList = [];
+    try { newList = JSON.parse(rec.OR_LineItems || '[]'); } catch (e) { /* treated as empty */ }
+    return core(getLineItems(old)) !== core(newList);
   }
   function programSuggestions() {
     const set = new Set();
@@ -2157,16 +2200,13 @@
 
   function renderOutreachExtras(container, record, altField) {
     olItems = getLineItems(record);
-    olRequested = getRequested(record);
 
     const mk = (tag, cls, id) => { const n = document.createElement(tag); if (cls) n.className = cls; if (id) n.id = id; return n; };
-    const h1 = mk('div', 'subsection-divider ol-full'); h1.textContent = 'Requested dates (from the guest)';
-    container.appendChild(h1);
-    container.appendChild(mk('div', 'ol-full', 'ol-req'));
-    if (altField) { const row = buildFieldRow(altField, record); row.classList.add('ol-full'); container.appendChild(row); }
     const h2 = mk('div', 'subsection-divider ol-full'); h2.textContent = 'Dates and programs';
     container.appendChild(h2);
     container.appendChild(mk('div', 'ol-full', 'ol-items'));
+    container.appendChild(mk('div', 'ol-total ol-full', 'ol-total'));
+    if (altField) { const row = buildFieldRow(altField, record); row.classList.add('ol-full'); container.appendChild(row); }
     const h3 = mk('div', 'subsection-divider ol-full'); h3.textContent = 'Approval';
     container.appendChild(h3);
 
@@ -2174,29 +2214,25 @@
     const lab = document.createElement('label'); lab.textContent = 'Approval';
     const sel = mk('select', '', 'ol-approved');
     APPROVAL_OPTIONS.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); });
-    sel.value = (record && record.OR_Approved) || '';
+    sel.value = record ? effectiveApproval(record) : '';
     apRow.appendChild(lab); apRow.appendChild(sel);
     if (record && record.OR_ApprovedOn && record.OR_Approved) {
       const note = mk('div', 'ol-hint'); note.textContent = 'Approved ' + formatDateDisplay(record.OR_ApprovedOn).replace(/<[^>]*>/g, '');
       apRow.appendChild(note);
     }
     container.appendChild(apRow);
-    drawRequested();
+    legacyStudents = record && record.OR_NumStudents ? Number(record.OR_NumStudents) || 0 : 0;
     drawItems();
   }
+  let legacyStudents = 0;
 
-  function drawRequested() {
-    const box = el('ol-req');
+  function drawTotal() {
+    const box = el('ol-total');
     if (!box) return;
-    box.innerHTML = `<div class="ol-chips">${olRequested.length
-      ? olRequested.map((d, i) => `<span class="ol-chip">${escapeHtml(fmtDateShort(d))}<button type="button" class="ol-x" data-req-rm="${i}" aria-label="Remove date">&times;</button></span>`).join('')
-      : '<span class="ol-hint">None added yet</span>'}</div>
-      <div class="ol-addrow"><input type="date" id="ol-req-input"><button type="button" class="btn-clear" id="ol-req-add">Add date</button></div>`;
-    box.querySelectorAll('[data-req-rm]').forEach(b => b.onclick = () => { olRequested.splice(+b.dataset.reqRm, 1); drawRequested(); });
-    el('ol-req-add').onclick = () => {
-      const v = el('ol-req-input').value;
-      if (v && olRequested.indexOf(v) === -1) { olRequested.push(v); drawRequested(); }
-    };
+    const t = sessionTotal(normList(olItems));
+    if (t > 0) box.textContent = 'Total headcount: ' + t + ' (all session headcounts added up)';
+    else if (legacyStudents) box.textContent = 'Total headcount: ' + legacyStudents + ' (from the earlier entry, until session headcounts are filled in)';
+    else box.textContent = 'Total headcount: fills in from the session headcounts';
   }
 
   function drawItems() {
@@ -2204,49 +2240,61 @@
     if (!box) return;
     const progs = programSuggestions();
     box.innerHTML = olItems.map((it, i) => {
-      const n = it.times.length;
+      const n = it.sessions.length;
       return `<div class="ol-item">
         <div class="ol-item-hd"><span>Date ${i + 1}</span>${olItems.length > 1 ? `<button type="button" class="ol-x" data-item-rm="${i}" aria-label="Remove this date">&times;</button>` : ''}</div>
         <div class="ol-item-grid">
           <div class="form-row"><label>Date</label><input type="date" data-i="${i}" data-f="date" value="${escapeHtml(it.date)}"></div>
           <div class="form-row"><label>Program</label><input type="text" list="ol-progs" data-i="${i}" data-f="program" value="${escapeHtml(it.program)}"></div>
-          <div class="form-row"><label>Capacity per session</label><input type="text" data-i="${i}" data-f="capacity" value="${escapeHtml(it.capacity)}"></div>
-          <div class="form-row"><label>Times (${n} session${n === 1 ? '' : 's'})</label>
-            <div class="ol-chips" style="margin:0 0 6px;">${it.times.map((t, j) => `<span class="ol-chip">${escapeHtml(t)}<button type="button" class="ol-x" data-time-rm="${i}:${j}" aria-label="Remove time">&times;</button></span>`).join('')}</div>
-            <div class="ol-addrow" style="margin:0;"><input type="time" data-time-input="${i}"><button type="button" class="btn-clear" data-time-add="${i}">Add time</button></div>
+          <div class="form-row ol-full"><label>Sessions (${n})</label>
+            <div class="ol-sess ol-sess-hd"><span>Time</span><span>Headcount</span><span class="ol-x-gap"></span></div>
+            ${it.sessions.map((x, j) => `<div class="ol-sess"><input type="text" placeholder="Time, e.g. 9:20" data-i="${i}" data-j="${j}" data-sf="time" value="${escapeHtml(x.time)}"><input type="number" min="0" placeholder="Headcount" data-i="${i}" data-j="${j}" data-sf="headcount" value="${escapeHtml(x.headcount)}">${n > 1 ? `<button type="button" class="ol-x" data-sess-rm="${i}:${j}" aria-label="Remove session">&times;</button>` : '<span class="ol-x-gap"></span>'}</div>`).join('')}
+            <button type="button" class="btn-clear ol-sess-add" data-sess-add="${i}">+ Add session</button>
+          </div>
+          <div class="form-row ol-full"><label>Alternate dates for this date</label>
+            <div class="ol-chips" style="margin:0 0 6px;">${it.alternates.length ? it.alternates.map((d, j) => `<span class="ol-chip">${escapeHtml(fmtDateShort(d))}<button type="button" class="ol-x" data-alt-rm="${i}:${j}" aria-label="Remove alternate date">&times;</button></span>`).join('') : '<span class="ol-hint">None added</span>'}</div>
+            <div class="ol-addrow" style="margin:0;"><input type="date" data-alt-input="${i}"><button type="button" class="btn-clear" data-alt-add="${i}">Add alternate</button></div>
           </div>
         </div></div>`;
     }).join('') + `<button type="button" class="ol-add" id="ol-add-item">+ Add new date</button><datalist id="ol-progs">${progs.map(p => `<option value="${escapeHtml(p)}">`).join('')}</datalist>`;
 
-    box.querySelectorAll('[data-f]').forEach(inp => inp.oninput = () => { olItems[+inp.dataset.i][inp.dataset.f] = inp.value; });
+    box.querySelectorAll('[data-f]').forEach(inp => inp.oninput = () => { olItems[+inp.dataset.i][inp.dataset.f] = inp.value; drawTotal(); });
+    box.querySelectorAll('[data-sf]').forEach(inp => inp.oninput = () => { olItems[+inp.dataset.i].sessions[+inp.dataset.j][inp.dataset.sf] = inp.value; drawTotal(); });
     box.querySelectorAll('[data-item-rm]').forEach(b => b.onclick = () => { olItems.splice(+b.dataset.itemRm, 1); drawItems(); });
-    box.querySelectorAll('[data-time-rm]').forEach(b => b.onclick = () => {
-      const [i, j] = b.dataset.timeRm.split(':').map(Number); olItems[i].times.splice(j, 1); drawItems();
+    box.querySelectorAll('[data-sess-add]').forEach(b => b.onclick = () => { olItems[+b.dataset.sessAdd].sessions.push(blankSession()); drawItems(); });
+    box.querySelectorAll('[data-sess-rm]').forEach(b => b.onclick = () => {
+      const [i, j] = b.dataset.sessRm.split(':').map(Number); olItems[i].sessions.splice(j, 1); drawItems();
     });
-    box.querySelectorAll('[data-time-add]').forEach(b => b.onclick = () => {
-      const i = +b.dataset.timeAdd;
-      const t = fmtClock(box.querySelector(`[data-time-input="${i}"]`).value);
-      if (t && olItems[i].times.indexOf(t) === -1) { olItems[i].times.push(t); drawItems(); }
+    box.querySelectorAll('[data-alt-rm]').forEach(b => b.onclick = () => {
+      const [i, j] = b.dataset.altRm.split(':').map(Number); olItems[i].alternates.splice(j, 1); drawItems();
+    });
+    box.querySelectorAll('[data-alt-add]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.altAdd;
+      const v = box.querySelector(`[data-alt-input="${i}"]`).value;
+      if (v && olItems[i].alternates.indexOf(v) === -1) { olItems[i].alternates.push(v); olItems[i].alternates.sort(); drawItems(); }
     });
     el('ol-add-item').onclick = () => { olItems.push(blankItem()); drawItems(); };
+    drawTotal();
   }
 
   // Called by Save for Outreach entries: packs the blocks into the sheet columns and decides approval.
   function applyOutreachSave(record, oldRecord) {
     const items = normList(olItems);
-    const d = deriveOutreachFields(items, olRequested);
+    const d = deriveOutreachFields(items);
     record.OR_LineItems = items.length ? JSON.stringify(items) : '';
-    record.OR_RequestedDates = olRequested.join(', ');
+    record.OR_RequestedDates = ''; // folded into each block's alternate dates
     record.EventDate = d.EventDate;
     record.OR_Program = d.OR_Program;
     record.OR_EventStartTimes = d.OR_EventStartTimes;
+    const total = sessionTotal(items);
+    if (total > 0) record.OR_NumStudents = String(total);
 
     const prev = oldRecord ? (oldRecord.OR_Approved || '') : '';
     let ap = el('ol-approved').value;
     if (oldRecord && prev === 'Yes' && ap === 'Yes' && outreachKeyChanged(oldRecord, record)) ap = 'Changed';
     record.OR_Approved = ap;
     if (ap === 'Yes' && prev !== 'Yes') record.OR_ApprovedOn = new Date().toISOString();
-    else if (ap === '') record.OR_ApprovedOn = '';
+    else if (ap === '' || ap === 'Waiting') record.OR_ApprovedOn = '';
     return record;
   }
 
@@ -2260,17 +2308,11 @@
       if (record.OR_Approved && record.OR_ApprovedOn) html += vField('Approved on', formatDateDisplay(record.OR_ApprovedOn).replace(/<[^>]*>/g, ''));
       html += '</div>';
     }
-    const requested = getRequested(record);
-    if (requested.length) {
-      html += '<div class="view-section-title">Requested dates</div><div class="view-grid">';
-      html += vField('', requested.map(fmtDateShort).join('\n'), { full: true, notes: true });
-      html += '</div>';
-    }
     const items = normList(getLineItems(record));
     if (items.length) {
-      html += '<div class="view-section-title">Dates and programs</div><div class="view-grid"><div class="view-field full"><table class="ol-view-table"><tr><th>Date</th><th>Program</th><th>Times</th><th>Capacity</th></tr>';
+      html += '<div class="view-section-title">Dates and programs</div><div class="view-grid"><div class="view-field full"><table class="ol-view-table"><tr><th>Date</th><th>Alternates</th><th>Program</th><th>Sessions (time, headcount)</th></tr>';
       items.forEach(it => {
-        html += `<tr><td>${it.date ? escapeHtml(fmtDateShort(it.date)) : '—'}</td><td>${escapeHtml(it.program || '—')}</td><td>${escapeHtml(it.times.join(', ') || '—')}</td><td>${escapeHtml(it.capacity || '—')}</td></tr>`;
+        html += `<tr><td>${it.date ? escapeHtml(fmtDateShort(it.date)) : '—'}</td><td>${it.alternates.length ? escapeHtml(it.alternates.map(fmtDateTiny).join(', ')) : '—'}</td><td>${escapeHtml(it.program || '—')}</td><td>${it.sessions.length ? it.sessions.map(x => escapeHtml((x.time || '—') + (x.headcount ? ' (' + x.headcount + ')' : ''))).join('<br>') : '—'}</td></tr>`;
       });
       html += '</table></div></div>';
     }
@@ -2300,7 +2342,7 @@
     } else if (type === 'Outreach') {
       // Program and start times now come from the date/program blocks below, and the flexible
       // note sits with the requested dates, so none of those three show up in this plain list.
-      fields.filter(f => !f.derived && f.key !== 'OR_AlternateDates')
+      fields.filter(f => !f.derived && !f.autoTotal && f.key !== 'OR_AlternateDates')
         .forEach(f => container.appendChild(buildFieldRow(f, record)));
       renderOutreachExtras(container, record, fields.find(f => f.key === 'OR_AlternateDates'));
     } else {

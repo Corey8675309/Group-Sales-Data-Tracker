@@ -28,6 +28,7 @@
     --clr-orange: #B5541E;
     --clr-red: #D9483C;
     --clr-crimson: #B3202F;
+    --clr-forest: #2F7048;
     --clr-slate: #5F6B7D;
     --clr-amber: #C98A12;
     --clr-yellow: #C9A227;
@@ -1279,7 +1280,10 @@
   const LS_URL_KEY = 'gst_script_url';
   const LS_REPS_KEY = 'gst_reps';
 
-  const DEFAULT_REPS = ['Corey', 'Deanna', 'April', 'Carole'];
+  const DEFAULT_REPS = ['Corey', 'Deanna', 'April', 'Carole', 'Gabrielle'];
+  // Names added to the team after browsers already had a saved team list. Each is added to a saved list once
+  // (so it shows up without anyone re-typing it), and stays removable from the edit screen afterward.
+  const REPS_ADDED_LATER = ['Gabrielle'];
   // People who've left. Removed from the new-entry dropdown on every browser, but their
   // existing entries keep their name (search still finds them).
   const FORMER_REPS = ['Jeremy', 'Kay'];
@@ -1399,7 +1403,18 @@
   };
 
   let scriptUrl = localStorage.getItem(LS_URL_KEY) || '';
-  let repList = (JSON.parse(localStorage.getItem(LS_REPS_KEY) || 'null') || DEFAULT_REPS.slice())
+  const LS_REPS_SEEN_KEY = 'gst_reps_added_seen';
+  let savedReps = JSON.parse(localStorage.getItem(LS_REPS_KEY) || 'null');
+  if (savedReps) {
+    let seenReps = [];
+    try { seenReps = JSON.parse(localStorage.getItem(LS_REPS_SEEN_KEY) || '[]'); } catch (e) { /* start fresh */ }
+    REPS_ADDED_LATER.forEach(name => {
+      if (seenReps.indexOf(name) === -1 && savedReps.indexOf(name) === -1) savedReps.push(name);
+    });
+    localStorage.setItem(LS_REPS_KEY, JSON.stringify(savedReps));
+  }
+  localStorage.setItem(LS_REPS_SEEN_KEY, JSON.stringify(REPS_ADDED_LATER));
+  let repList = (savedReps || DEFAULT_REPS.slice())
     .filter(name => FORMER_REPS.indexOf(name) === -1);
 
   let allRecords = [];
@@ -1444,7 +1459,8 @@
     'Jeremy': 'var(--clr-blue)',
     'Kay': 'var(--sage)',
     'April': 'var(--clr-yellow)',
-    'Carole': 'var(--clr-crimson)'
+    'Carole': 'var(--clr-crimson)',
+    'Gabrielle': 'var(--clr-forest)'
   };
   // Same colors as raw hex — needed here so we can compute a darker hover
   // shade for each, same as how --teal-deep relates to --teal.
@@ -1454,7 +1470,8 @@
     'Jeremy': '#3B7DDD',
     'Kay': '#2E9B6D',
     'April': '#C9A227',
-    'Carole': '#B3202F'
+    'Carole': '#B3202F',
+    'Gabrielle': '#2F7048'
   };
   function darkenHex(hex, amount) {
     const num = parseInt(hex.replace('#', ''), 16);

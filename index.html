@@ -529,6 +529,11 @@
   .oa-count { opacity: 0.8; margin-left: 4px; }
   #oa-search { flex: 1; min-width: 160px; max-width: 320px; margin-left: auto; padding: 7px 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; }
   .oa-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-left: 4px solid var(--teal); background: var(--paper); margin-bottom: 8px; cursor: pointer; }
+  .oa-row.row-exit { opacity: 0; transform: scale(0.98); transition: opacity 0.13s ease, transform 0.13s ease; }
+  .oa-row.row-enter { opacity: 0; }
+  .oa-row:not(.row-exit):not(.row-enter) { opacity: 1; transition: opacity 0.15s ease; }
+  .oa-multi { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--on-dark); opacity: 0.85; cursor: pointer; user-select: none; }
+  .oa-multi input { width: auto; margin: 0; cursor: pointer; }
   .oa-row:hover { background: color-mix(in srgb, var(--teal) 8%, var(--paper)); }
   .oa-row-title { font-weight: 600; font-size: 15px; }
   .oa-row-meta { color: var(--steel); font-size: 12.5px; margin-top: 3px; }
@@ -831,6 +836,7 @@
     <div class="filter-group oa-group">
       <div class="filter-label"><span>Status · 01</span></div>
       <div class="chip-list" id="chips-oa-stage"></div>
+      <label class="oa-multi"><input type="checkbox" id="oa-multi"> Select multiple</label>
       <div class="filter-label" style="margin-top:14px;"><span>Delivery · 02</span></div>
       <div class="chip-list" id="chips-oa-sent"></div>
     </div>
@@ -3640,6 +3646,8 @@
   // Left sidebar: the same chip filters as the normal Quill. For Approval is picked to start with; All shows everything.
   const oaStages = new Set(['For Approval']);
   let oaNotSent = false;
+  let oaMulti = false;   // off: picking a status replaces the last one. On: statuses stack.
+  let oaListTimer = null;
   let oaSearch = '';
   let oaOpenId = null;
 
@@ -3662,7 +3670,14 @@
       const label = chip.firstChild ? chip.firstChild.textContent : '';
       const n = label === 'All' ? recs.length : recs.filter(r => outreachStage(r) === label).length;
       const c = document.createElement('span'); c.className = 'oa-count'; c.textContent = n; chip.appendChild(c);
+      chip.onclick = () => {
+        if (label === 'All') oaStages.clear();
+        else if (oaMulti) { if (oaStages.has(label)) oaStages.delete(label); else oaStages.add(label); }
+        else { const was = oaStages.size === 1 && oaStages.has(label); oaStages.clear(); if (!was) oaStages.add(label); }
+        renderAll();
+      };
     });
+    el('oa-multi').checked = oaMulti;
 
     // Second chip: narrows to approved entries that haven't gone out to the guest yet.
     const sentBox = el('chips-oa-sent');
@@ -3687,7 +3702,7 @@
         return ad < bd ? -1 : ad > bd ? 1 : 0;
       });
 
-    el('oa-list').innerHTML = rows.length ? rows.map(r => {
+    const rowHtml = r => {
       const items = normList(getLineItems(r));
       const hasDate = items.some(i => i.date);
       const sessions = items.reduce((n, i) => n + i.sessions.length, 0);
@@ -3698,8 +3713,40 @@
         computeHeadcount(r) ? computeHeadcount(r) + ' students' : ''
       ].filter(Boolean).join(' · ');
       return `<div class="oa-row" data-id="${escapeHtml(r.ID)}"><div><div class="oa-row-title">${escapeHtml(proposalTitle(r))}</div><div class="oa-row-meta">${escapeHtml(meta)}</div></div><div class="oa-badges">${approvalBadgeHtml(r)}</div></div>`;
-    }).join('') : `<div class="oa-empty">${oaStages.size === 1 && oaStages.has('For Approval') ? 'Nothing is waiting on approval right now.' : 'Nothing to show here.'}</div>`;
-    el('oa-list').querySelectorAll('.oa-row').forEach(row => row.onclick = () => openOutreachCard(row.dataset.id));
+    };
+    const emptyHtml = `<div class="oa-empty">${oaStages.size === 1 && oaStages.has('For Approval') ? 'Nothing is waiting on approval right now.' : 'Nothing to show here.'}</div>`;
+
+    // Same motion as the main list: rows that drop out fade away, the rest slide to their new spot,
+    // and new ones fade in, instead of the whole list snapping.
+    const list = el('oa-list');
+    const newIds = new Set(rows.map(r => String(r.ID)));
+    const exiting = Array.from(list.querySelectorAll('.oa-row')).filter(n => !newIds.has(n.dataset.id));
+    const finish = () => {
+      oaListTimer = null;
+      const prevRects = {};
+      list.querySelectorAll('.oa-row').forEach(n => { prevRects[n.dataset.id] = n.getBoundingClientRect(); });
+      list.innerHTML = rows.length ? rows.map(rowHtml).join('') : emptyHtml;
+      list.querySelectorAll('.oa-row').forEach(row => row.onclick = () => openOutreachCard(row.dataset.id));
+      requestAnimationFrame(() => {
+        list.querySelectorAll('.oa-row').forEach(n => {
+          const prev = prevRects[n.dataset.id];
+          if (prev) {
+            const dy = prev.top - n.getBoundingClientRect().top;
+            if (Math.abs(dy) > 1) {
+              n.style.transition = 'none';
+              n.style.transform = `translateY(${dy}px)`;
+              requestAnimationFrame(() => { n.style.transition = 'transform 0.18s ease'; n.style.transform = ''; });
+            }
+          } else {
+            n.classList.add('row-enter');
+            requestAnimationFrame(() => n.classList.remove('row-enter'));
+          }
+        });
+      });
+    };
+    if (oaListTimer) { clearTimeout(oaListTimer); oaListTimer = null; }
+    if (exiting.length) { exiting.forEach(n => n.classList.add('row-exit')); oaListTimer = setTimeout(finish, 140); }
+    else finish();
 
     if (oaOpenId && el('oa-overlay').classList.contains('open') && !allRecords.some(r => r.ID === oaOpenId)) closeOutreachCard();
   }
@@ -3800,6 +3847,11 @@
   }
 
   el('oa-close-btn').onclick = closeOutreachCard;
+  el('oa-multi').onchange = () => {
+    oaMulti = el('oa-multi').checked;
+    if (!oaMulti && oaStages.size > 1) { const keep = STAGE_OPTIONS.find(v => oaStages.has(v)); oaStages.clear(); oaStages.add(keep); }
+    renderAll();
+  };
   el('oa-approve-btn').onclick = () => oaSave({ OR_ApprovalStatus: 'Approved', OR_ApprovedOn: new Date().toISOString() }, 'close');
   el('oa-changes-btn').onclick = () => oaSave({ OR_ApprovalStatus: 'Needs Revisions' }, 'close');
   el('oa-overlay').addEventListener('click', e => { if (e.target === el('oa-overlay')) closeOutreachCard(); });

@@ -170,8 +170,8 @@
     --paper: #FAF7F2;
     --paper-2: #EFEAE0;
     --ink: #1E3A2E;
-    --steel: #5F7A6B;
-    --steel-soft: #A8BFB2;
+    --steel: #3F5A4A;
+    --steel-soft: #557260;
     --line: #DCE6E0;
     --line-dark: #0E2A1C;
     --charcoal: #123524;
@@ -186,6 +186,9 @@
     --badge-teal: #2E7A72;
     --badge-purple: #7A3B5E;
   }
+  /* Field names were a pale green that was hard to read on the light Christmas paper; darker green plus a heavier weight. */
+  :root[data-theme="christmas"] .view-label,
+  :root[data-theme="christmas"] .form-row label { font-weight: 600; }
   :root[data-theme="christmas"] .badge-not-reached,
   :root[data-theme="christmas"] .badge-voicemail-email-left { background: #E7EDE9; }
   :root[data-theme="christmas"] .badge-pending-booking { background: #F2E6C8; }
@@ -467,14 +470,10 @@
   }
   .btn-clear:hover { color: var(--ink); border-color: var(--steel); }
   #today-inquiry-btn.active,
-  #approval-toggle-btn.active,
-  #ready-toggle-btn.active,
   #sfo-toggle-btn.active {
     background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600;
   }
   #today-inquiry-btn.active:hover,
-  #approval-toggle-btn.active:hover,
-  #ready-toggle-btn.active:hover,
   #sfo-toggle-btn.active:hover { color: #fff; }
 
   /* ---------- Outreach: approval badge, requested dates, date/program line items ---------- */
@@ -483,6 +482,12 @@
   .ap-wait { background: color-mix(in srgb, var(--badge-orange) 16%, transparent); color: var(--badge-orange); }
   .ap-guest { background: color-mix(in srgb, var(--teal) 16%, transparent); color: var(--teal-deep, var(--teal)); }
   .ap-ready { background: var(--badge-green); color: #fff; }
+  .ap-sent { background: var(--badge-green); color: #fff; }
+  .ap-notsent { background: transparent; color: var(--steel); border: 1px solid var(--steel-soft); }
+  .ol-sent { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+  .ol-sent input { width: auto; margin: 0; }
+  .ol-sent.off { opacity: 0.5; }
+  .ap-cancel { background: color-mix(in srgb, var(--clr-slate) 18%, transparent); color: var(--clr-slate); }
   .ap-changed { background: color-mix(in srgb, var(--badge-red) 16%, transparent); color: var(--badge-red); }
   .ol-full { grid-column: 1 / -1; }
   .ol-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
@@ -513,16 +518,14 @@
   /* ---------- Outreach view (?view=outreach) ---------- */
   .oa-panel { display: none; }
   body.outreach-mode .main > :not(.oa-panel) { display: none !important; }
-  body.outreach-mode .rail .filter-group,
+  .oa-group { display: none; }
+  body.outreach-mode .rail .filter-group:not(.oa-group),
   body.outreach-mode #webhook-dot, body.outreach-mode #webhook-status-text { display: none; }
+  body.outreach-mode .oa-group { display: flex; }
   body.outreach-mode .oa-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; padding: 24px 28px 40px; }
   .oa-head h2 { font-family: var(--font-display, var(--font-body)); font-size: 22px; margin: 0 0 2px; }
   .oa-head p { margin: 0 0 16px; color: var(--steel); font-size: 12.5px; }
   .oa-tools { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-  .oa-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-  .oa-tab { all: unset; cursor: pointer; font-size: 12px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--steel); }
-  .oa-tab:hover { color: var(--ink); border-color: var(--steel); }
-  .oa-tab.active { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600; }
   .oa-count { opacity: 0.8; margin-left: 4px; }
   #oa-search { flex: 1; min-width: 160px; max-width: 320px; margin-left: auto; padding: 7px 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; }
   .oa-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-left: 4px solid var(--teal); background: var(--paper); margin-bottom: 8px; cursor: pointer; }
@@ -825,6 +828,13 @@
       </div>
     </div>
 
+    <div class="filter-group oa-group">
+      <div class="filter-label"><span>Status · 01</span></div>
+      <div class="chip-list" id="chips-oa-stage"></div>
+      <div class="filter-label" style="margin-top:14px;"><span>Delivery · 02</span></div>
+      <div class="chip-list" id="chips-oa-sent"></div>
+    </div>
+
     <div class="filter-group">
       <div class="filter-label"><span>Program · 01</span></div>
       <div class="chip-list" id="chips-program"></div>
@@ -858,7 +868,7 @@
   <div class="main" id="main-panel">
     <div class="oa-panel" id="oa-panel">
       <div class="oa-head"><h2>Outreach proposals</h2><p id="oa-sub">Review the details your sales team entered, pick a date if the guest offered options, then approve.</p></div>
-      <div class="oa-tools"><div class="oa-tabs" id="oa-tabs"></div><input type="text" id="oa-search" placeholder="Search"></div>
+      <div class="oa-tools"><input type="text" id="oa-search" placeholder="Search"></div>
       <div id="oa-list"></div>
     </div>
     <div class="christmas-lights" aria-hidden="true">
@@ -927,11 +937,7 @@
           <button class="btn-clear" id="clear-event-btn">Clear</button>
         </div>
       </div>
-      <div style="margin-left:auto; display:flex; gap:6px;">
-        <button class="btn-clear" id="approval-toggle-btn" title="Show Outreach entries waiting on approval">Awaiting approval</button>
-        <button class="btn-clear" id="ready-toggle-btn" title="Show Outreach entries that are approved and confirmed by the guest, ready to be booked">Ready to book</button>
-        <button class="btn-clear" id="sfo-toggle-btn" title="Show only entries using SFO">SFO</button>
-      </div>
+      <button class="btn-clear" id="sfo-toggle-btn" title="Show only entries using SFO" style="margin-left:auto;">SFO</button>
     </div>
 
     <div class="summary-line" id="summary-line">0 entries shown</div>
@@ -1204,7 +1210,7 @@
     <div class="modal-scroll"><div id="oa-modal-body"></div></div>
     <div class="modal-actions">
       <button class="btn btn-ghost" id="oa-close-btn">Close</button>
-      <button class="btn btn-ghost" id="oa-changes-btn">Needs changes</button>
+      <button class="btn btn-ghost" id="oa-changes-btn">Needs revisions</button>
       <button class="btn btn-ok" id="oa-approve-btn">Approve</button>
     </div>
   </div>
@@ -1424,8 +1430,6 @@
   };
   let searchQuery = '';
   let sfoOnly = false;
-  let awaitingOnly = false;
-  let readyOnly = false;
   let viewMode = 'table';
   // Only this many rows are drawn at a time; the rest come in with "Show more". Filtering, searching,
   // sorting and Export still work on every entry; only the drawing is capped.
@@ -1660,8 +1664,6 @@
       dateInRange(r.InquiryDate, filters.InquiryFrom, filters.InquiryTo) &&
       dateInRange(r.EventDate, filters.EventFrom, filters.EventTo) &&
       (!sfoOnly || r.UsingSFO === 'Yes') &&
-      (!awaitingOnly || approvalState(r) === 'wait' || approvalState(r) === 'changed') &&
-      (!readyOnly || isReadyToBook(r)) &&
       recordMatchesSearch(r, query)
     );
   }
@@ -1721,7 +1723,7 @@
     const setKey = s => Array.from(s).sort().join(',');
     return [setKey(filters.ProgramType), setKey(filters.Rep), setKey(filters.Status), setKey(filters.Location),
       filters.InquiryFrom, filters.InquiryTo, filters.EventFrom, filters.EventTo,
-      searchQuery.trim().toLowerCase(), sortKey, sortDir, sfoOnly, awaitingOnly, readyOnly].join('|');
+      searchQuery.trim().toLowerCase(), sortKey, sortDir, sfoOnly].join('|');
   }
 
   function updateRowSummary(shownCount, total) {
@@ -2153,41 +2155,35 @@
   }
 
   // ---------- Outreach: date/program blocks (each with its own alternate dates), approval ----------
-  const APPROVAL_OPTIONS = [['', 'Not ready for approval'], ['Waiting', 'Awaiting approval'], ['Yes', 'Approved'], ['Changed', 'Revisions needed']];
+  // The Outreach statuses mirror the folders the team already uses in PandaDoc. They replace the earlier
+  // Approval and Guest confirmation dropdowns. The main Status (Booked, Paid and so on) is separate and unchanged.
+  const OR_STAGES = ['For Approval', 'Approved', 'Signed Awaiting Booking', 'Signed & Booked', 'Needs Revisions', 'Cancelled'];
+  const NOT_READY = 'Not ready';
+  const STAGE_OPTIONS = [NOT_READY].concat(OR_STAGES);
+  const STAGE_CLASS = { 'For Approval': 'wait', 'Approved': 'guest', 'Signed Awaiting Booking': 'ok', 'Signed & Booked': 'ready', 'Needs Revisions': 'changed', 'Cancelled': 'cancel' };
+  const STAGE_COLORS = { 'For Approval': 'var(--badge-orange)', 'Approved': 'var(--teal)', 'Signed Awaiting Booking': 'var(--sage)', 'Signed & Booked': 'var(--badge-green)', 'Needs Revisions': 'var(--clr-red)', 'Cancelled': 'var(--clr-slate)', 'Not ready': null };
   let olItems = [];
 
-  // Where an entry stands on approval. Only entries that have a proposal out count as "waiting";
-  // an early inquiry that hasn't reached the proposal stage shows nothing at all.
-  function approvalState(r) {
+  // The entry's Outreach status. Entries saved under the earlier Approval / Guest confirmation dropdowns
+  // carry over: Waiting -> For Approval, Yes -> Approved (Signed Awaiting Booking if the guest had confirmed),
+  // Changed -> Needs Revisions. Anything else is Not ready.
+  function outreachStage(r) {
     if (!r || r.ProgramType !== 'Outreach') return '';
-    if (r.OR_Approved === 'Yes') return 'ok';
-    if (r.OR_Approved === 'Changed') return 'changed';
-    const closed = r.Status === 'Cancelled' || r.Status === 'Not Interested';
-    return effectiveApproval(r) === 'Waiting' && !closed ? 'wait' : '';
+    if (r.OR_ApprovalStatus) return r.OR_ApprovalStatus;
+    if (r.OR_Approved === 'Yes') return r.OR_GuestStatus === 'Confirmed' ? 'Signed Awaiting Booking' : 'Approved';
+    if (r.OR_Approved === 'Changed') return 'Needs Revisions';
+    if (r.OR_Approved === 'Waiting' || r.OR_ProposalStatus === 'Proposal Created' || r.OR_ProposalStatus === 'Proposal Sent') return 'For Approval';
+    return NOT_READY;
   }
-  // The Proposal status field is gone. Entries that were marked Proposal Created or Sent under it
-  // count as awaiting approval, so nothing already in the pipeline drops off the list.
-  function effectiveApproval(r) {
-    if (r.OR_Approved) return r.OR_Approved;
-    return r.OR_ProposalStatus === 'Proposal Created' || r.OR_ProposalStatus === 'Proposal Sent' ? 'Waiting' : '';
-  }
-  // Guest confirmation is its own track: '' (not sent), Sent, Confirmed, Changes (guest asked for changes).
-  const GUEST_OPTIONS = [['', 'Not sent to guest'], ['Sent', 'Sent to guest'], ['Confirmed', 'Guest confirmed'], ['Changes', 'Guest requested changes']];
-  const GUEST_BADGES = { Sent: ['Sent to guest', 'guest'], Confirmed: ['Guest confirmed', 'ok'], Changes: ['Guest changes', 'changed'] };
-  // Ready to book = approved by the outreach reviewer AND confirmed by the guest, and not already booked or closed.
-  // It's worked out on the spot, never stored, so it can't fall out of sync.
-  function isReadyToBook(r) {
-    if (!r || r.ProgramType !== 'Outreach') return false;
-    const done = ['Booked', 'Paid', 'Cancelled', 'Not Interested'].indexOf(r.Status) !== -1;
-    return !done && r.OR_Approved === 'Yes' && r.OR_GuestStatus === 'Confirmed';
-  }
+  // "Sent to guest" only means something once an entry is approved (or further along).
+  const SENT_STAGES = ['Approved', 'Signed Awaiting Booking', 'Signed & Booked'];
+  function isSent(r) { return !!(r && r.OR_SentOn); }
+  // Approved entries show whether they have gone out to the guest yet.
   function approvalBadgeHtml(r) {
-    if (isReadyToBook(r)) return '<span class="badge approval-badge ap-ready">Ready to book</span>';
-    let html = '';
-    const st = approvalState(r);
-    if (st) html += `<span class="badge approval-badge ap-${st}">${{ ok: 'Approved', wait: 'Awaiting approval', changed: 'Revisions needed' }[st]}</span>`;
-    const g = r && r.ProgramType === 'Outreach' ? GUEST_BADGES[r.OR_GuestStatus] : null;
-    if (g) html += `<span class="badge approval-badge ap-${g[1] === 'ok' ? 'ok' : g[1]}">${g[0]}</span>`;
+    const st = outreachStage(r);
+    if (!st || st === NOT_READY) return '';
+    let html = `<span class="badge approval-badge ap-${STAGE_CLASS[st] || 'guest'}">${escapeHtml(st)}</span>`;
+    if (st === 'Approved') html += isSent(r) ? '<span class="badge approval-badge ap-sent">Sent</span>' : '<span class="badge approval-badge ap-notsent">Not sent</span>';
     return html;
   }
 
@@ -2305,33 +2301,36 @@
     container.appendChild(mk('div', 'ol-full', 'ol-items'));
     container.appendChild(mk('div', 'ol-total ol-full', 'ol-total'));
     if (altField) { const row = buildFieldRow(altField, record); row.classList.add('ol-full'); container.appendChild(row); }
-    const h3 = mk('div', 'subsection-divider ol-full'); h3.textContent = 'Approval';
+    const h3 = mk('div', 'subsection-divider ol-full'); h3.textContent = 'Status';
     container.appendChild(h3);
 
     const apRow = mk('div', 'form-row ol-full');
-    const lab = document.createElement('label'); lab.textContent = 'Approval';
+    const lab = document.createElement('label'); lab.textContent = 'Outreach status';
     const sel = mk('select', '', 'ol-approved');
-    APPROVAL_OPTIONS.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); });
-    sel.value = record ? effectiveApproval(record) : '';
+    STAGE_OPTIONS.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+    sel.value = record ? outreachStage(record) : NOT_READY;
     apRow.appendChild(lab); apRow.appendChild(sel);
-    if (record && record.OR_ApprovedOn && record.OR_Approved) {
+    if (record && record.OR_ApprovedOn && ['Approved', 'Signed Awaiting Booking', 'Signed & Booked'].indexOf(outreachStage(record)) !== -1) {
       const note = mk('div', 'ol-hint'); note.textContent = 'Approved ' + formatDateDisplay(record.OR_ApprovedOn).replace(/<[^>]*>/g, '');
       apRow.appendChild(note);
     }
+    const sentRow = mk('label', 'ol-sent', 'ol-sent-row');
+    const cb = mk('input', '', 'ol-sent'); cb.type = 'checkbox';
+    cb.checked = !!(record && record.OR_SentOn);
+    const cbText = document.createElement('span'); cbText.id = 'ol-sent-text';
+    sentRow.appendChild(cb); sentRow.appendChild(cbText);
+    apRow.appendChild(sentRow);
+    const syncSent = () => {
+      const ok = SENT_STAGES.indexOf(sel.value) !== -1;
+      cb.disabled = !ok;
+      if (!ok) cb.checked = false;
+      sentRow.classList.toggle('off', !ok);
+      cbText.textContent = !ok ? 'Sent to guest (available once approved)'
+        : (cb.checked && record && record.OR_SentOn ? 'Sent to guest ' + formatDateDisplay(record.OR_SentOn).replace(/<[^>]*>/g, '') : 'Sent to guest');
+    };
+    sel.addEventListener('change', syncSent); cb.addEventListener('change', syncSent);
+    syncSent();
     container.appendChild(apRow);
-    const gRow = mk('div', 'form-row ol-full');
-    const gLab = document.createElement('label'); gLab.textContent = 'Guest confirmation';
-    const gSel = mk('select', '', 'ol-guest');
-    GUEST_OPTIONS.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; gSel.appendChild(o); });
-    gSel.value = (record && record.OR_GuestStatus) || '';
-    gRow.appendChild(gLab); gRow.appendChild(gSel);
-    const gDate = record && (record.OR_GuestStatus === 'Confirmed' ? record.OR_GuestConfirmedOn : record.OR_GuestStatus === 'Sent' ? record.OR_GuestSentOn : '');
-    if (gDate) {
-      const note = mk('div', 'ol-hint');
-      note.textContent = (record.OR_GuestStatus === 'Confirmed' ? 'Confirmed ' : 'Sent ') + formatDateDisplay(gDate).replace(/<[^>]*>/g, '');
-      gRow.appendChild(note);
-    }
-    container.appendChild(gRow);
     legacyStudents = record && record.OR_NumStudents ? Number(record.OR_NumStudents) || 0 : 0;
     drawItems();
   }
@@ -2400,41 +2399,30 @@
     const total = sessionTotal(items);
     if (total > 0) record.OR_NumStudents = String(total);
 
-    const prev = oldRecord ? (oldRecord.OR_Approved || '') : '';
-    let ap = el('ol-approved').value;
-    if (oldRecord && prev === 'Yes' && ap === 'Yes' && outreachKeyChanged(oldRecord, record)) ap = 'Changed';
-    record.OR_Approved = ap;
-    if (ap === 'Yes' && prev !== 'Yes') record.OR_ApprovedOn = new Date().toISOString();
-    else if (ap === '' || ap === 'Waiting') record.OR_ApprovedOn = '';
-
-    // Guest confirmation: stamp the date when the status moves, clear dates that no longer apply.
-    const gPrev = oldRecord ? (oldRecord.OR_GuestStatus || '') : '';
-    const gs = el('ol-guest').value;
-    record.OR_GuestStatus = gs;
-    const nowIso = new Date().toISOString();
-    if (gs === '') { record.OR_GuestSentOn = ''; record.OR_GuestConfirmedOn = ''; }
-    else if (gs === 'Sent') { if (gPrev !== 'Sent') record.OR_GuestSentOn = nowIso; record.OR_GuestConfirmedOn = ''; }
-    else if (gs === 'Confirmed') { if (gPrev !== 'Confirmed') record.OR_GuestConfirmedOn = nowIso; }
-    else if (gs === 'Changes') { record.OR_GuestConfirmedOn = ''; }
+    // Status. An approved (or signed, awaiting booking) entry whose date, program, times or location are
+    // changed goes back to Needs Revisions, unless the status was changed by hand in the same save.
+    const prev = oldRecord ? outreachStage(oldRecord) : '';
+    let st = el('ol-approved').value;
+    if (oldRecord && st === prev && (st === 'Approved' || st === 'Signed Awaiting Booking') && outreachKeyChanged(oldRecord, record)) st = 'Needs Revisions';
+    record.OR_ApprovalStatus = st;
+    if (st === 'Approved' && prev !== 'Approved') record.OR_ApprovedOn = new Date().toISOString();
+    else if (st === NOT_READY || st === 'For Approval') record.OR_ApprovedOn = '';
+    // Sent to guest: only for approved entries. Any move back (revisions, not ready, etc.) clears it,
+    // because the guest would be holding an old version.
+    const wasSent = !!(oldRecord && oldRecord.OR_SentOn);
+    if (SENT_STAGES.indexOf(st) !== -1 && el('ol-sent') && el('ol-sent').checked) record.OR_SentOn = wasSent ? oldRecord.OR_SentOn : new Date().toISOString();
+    else record.OR_SentOn = '';
     return record;
   }
 
   function outreachViewHtml(record) {
     let html = '';
-    const st = approvalState(record);
-    const label = { ok: 'Approved', wait: 'Awaiting approval', changed: 'Revisions needed' }[st];
-    if (label) {
-      html += '<div class="view-section-title">Approval</div><div class="view-grid">';
-      html += vField('Status', label);
-      if (record.OR_Approved && record.OR_ApprovedOn) html += vField('Approved on', formatDateDisplay(record.OR_ApprovedOn).replace(/<[^>]*>/g, ''));
-      html += '</div>';
-    }
-    const gOpt = GUEST_OPTIONS.find(o => o[0] === (record.OR_GuestStatus || ''));
-    if (record.OR_GuestStatus && gOpt) {
-      html += '<div class="view-section-title">Guest confirmation</div><div class="view-grid">';
-      html += vField('Status', isReadyToBook(record) ? gOpt[1] + ' (ready to book)' : gOpt[1]);
-      if (record.OR_GuestSentOn) html += vField('Sent on', formatDateDisplay(record.OR_GuestSentOn).replace(/<[^>]*>/g, ''));
-      if (record.OR_GuestConfirmedOn) html += vField('Confirmed on', formatDateDisplay(record.OR_GuestConfirmedOn).replace(/<[^>]*>/g, ''));
+    const st = outreachStage(record);
+    if (st && st !== NOT_READY) {
+      html += '<div class="view-section-title">Outreach status</div><div class="view-grid">';
+      html += vField('Status', st);
+      if (record.OR_ApprovedOn && ['Approved', 'Signed Awaiting Booking', 'Signed & Booked'].indexOf(st) !== -1) html += vField('Approved on', formatDateDisplay(record.OR_ApprovedOn).replace(/<[^>]*>/g, ''));
+      if (SENT_STAGES.indexOf(st) !== -1) html += vField('Sent to guest', record.OR_SentOn ? formatDateDisplay(record.OR_SentOn).replace(/<[^>]*>/g, '') : 'Not yet');
       html += '</div>';
     }
     const items = normList(getLineItems(record));
@@ -2797,16 +2785,6 @@
     }
     el('filter-inquiry-from').value = filters.InquiryFrom;
     el('filter-inquiry-to').value = filters.InquiryTo;
-    renderTable();
-  };
-  el('approval-toggle-btn').onclick = () => {
-    awaitingOnly = !awaitingOnly;
-    el('approval-toggle-btn').classList.toggle('active', awaitingOnly);
-    renderTable();
-  };
-  el('ready-toggle-btn').onclick = () => {
-    readyOnly = !readyOnly;
-    el('ready-toggle-btn').classList.toggle('active', readyOnly);
     renderTable();
   };
   el('sfo-toggle-btn').onclick = () => {
@@ -3659,8 +3637,9 @@
   // A cut-down screen for the outreach team: Outreach entries only, titled "School - Last name - Year",
   // with a review card where they pick a date (if the guest offered several), then Approve or ask for changes.
   // Saves send only the few fields that changed, so they never overwrite anything else on the entry.
-  const OA_TABS = [['wait', 'Awaiting approval'], ['changed', 'Revisions needed'], ['ok', 'Approved'], ['all', 'All']];
-  let oaTab = 'wait';
+  // Left sidebar: the same chip filters as the normal Quill. For Approval is picked to start with; All shows everything.
+  const oaStages = new Set(['For Approval']);
+  let oaNotSent = false;
   let oaSearch = '';
   let oaOpenId = null;
 
@@ -3672,19 +3651,34 @@
     const year = isNaN(d) ? '' : String(d.getUTCFullYear());
     return [school || 'Untitled', last, year].filter(Boolean).join(' - ');
   }
-  function oaTabMatch(r, tab) { return tab === 'all' || approvalState(r) === tab; }
   function oaDateOf(r) { return toDateInput(r.EventDate) || ''; }
 
   function renderOutreachHome() {
     const recs = allRecords.filter(r => r.ProgramType === 'Outreach');
-    el('oa-tabs').innerHTML = OA_TABS.map(([k, label]) => {
-      const n = recs.filter(r => oaTabMatch(r, k)).length;
-      return `<button class="oa-tab${k === oaTab ? ' active' : ''}" data-tab="${k}">${label}<span class="oa-count">${n}</span></button>`;
-    }).join('');
-    el('oa-tabs').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { oaTab = b.dataset.tab; renderOutreachHome(); });
+    // Chips use the shared sidebar builder; each one also shows how many entries it holds.
+    filters.OAStage = oaStages;
+    renderChipGroup(el('chips-oa-stage'), STAGE_OPTIONS, 'OAStage', STAGE_COLORS);
+    el('chips-oa-stage').querySelectorAll('.chip').forEach(chip => {
+      const label = chip.firstChild ? chip.firstChild.textContent : '';
+      const n = label === 'All' ? recs.length : recs.filter(r => outreachStage(r) === label).length;
+      const c = document.createElement('span'); c.className = 'oa-count'; c.textContent = n; chip.appendChild(c);
+    });
+
+    // Second chip: narrows to approved entries that haven't gone out to the guest yet.
+    const sentBox = el('chips-oa-sent');
+    const unsent = recs.filter(r => outreachStage(r) === 'Approved' && !isSent(r));
+    sentBox.innerHTML = '';
+    const sc = document.createElement('div');
+    sc.className = 'chip' + (oaNotSent ? ' active' : '');
+    sc.id = 'oa-notsent-chip';
+    sc.textContent = 'Approved, not sent';
+    if (oaNotSent) { sc.style.background = 'var(--charcoal-2)'; sc.style.borderColor = 'var(--steel-soft)'; sc.style.color = 'var(--on-dark)'; }
+    const scn = document.createElement('span'); scn.className = 'oa-count'; scn.textContent = unsent.length; sc.appendChild(scn);
+    sc.onclick = () => { oaNotSent = !oaNotSent; renderAll(); };
+    sentBox.appendChild(sc);
 
     const q = oaSearch.trim().toLowerCase();
-    const rows = recs.filter(r => oaTabMatch(r, oaTab) && (!q || (proposalTitle(r) + ' ' + (r.OR_PrimaryContact || '') + ' ' + (r.OR_Program || '')).toLowerCase().includes(q)))
+    const rows = recs.filter(r => (oaStages.size === 0 || oaStages.has(outreachStage(r))) && (!oaNotSent || (outreachStage(r) === 'Approved' && !isSent(r))) && (!q || (proposalTitle(r) + ' ' + (r.OR_PrimaryContact || '') + ' ' + (r.OR_Program || '')).toLowerCase().includes(q)))
       .sort((a, b) => {
         const ad = oaDateOf(a), bd = oaDateOf(b);
         if (!ad && !bd) return 0;
@@ -3704,7 +3698,7 @@
         computeHeadcount(r) ? computeHeadcount(r) + ' students' : ''
       ].filter(Boolean).join(' · ');
       return `<div class="oa-row" data-id="${escapeHtml(r.ID)}"><div><div class="oa-row-title">${escapeHtml(proposalTitle(r))}</div><div class="oa-row-meta">${escapeHtml(meta)}</div></div><div class="oa-badges">${approvalBadgeHtml(r)}</div></div>`;
-    }).join('') : `<div class="oa-empty">${oaTab === 'wait' ? 'Nothing is waiting on approval right now.' : 'Nothing to show here.'}</div>`;
+    }).join('') : `<div class="oa-empty">${oaStages.size === 1 && oaStages.has('For Approval') ? 'Nothing is waiting on approval right now.' : 'Nothing to show here.'}</div>`;
     el('oa-list').querySelectorAll('.oa-row').forEach(row => row.onclick = () => openOutreachCard(row.dataset.id));
 
     if (oaOpenId && el('oa-overlay').classList.contains('open') && !allRecords.some(r => r.ID === oaOpenId)) closeOutreachCard();
@@ -3756,10 +3750,11 @@
     });
     el('oa-save-notes-btn').onclick = () => oaSave({}, 'stay');
 
-    const st = approvalState(r);
+    const st = outreachStage(r);
+    const canApprove = st === NOT_READY || st === 'For Approval' || st === 'Needs Revisions';
     const missing = oaMissingDate(r) || !items.length;
-    el('oa-approve-btn').disabled = st === 'ok' || missing;
-    el('oa-approve-btn').textContent = st === 'ok' ? 'Approved' : 'Approve';
+    el('oa-approve-btn').disabled = !canApprove || missing;
+    el('oa-approve-btn').textContent = canApprove ? 'Approve' : st;
     el('oa-approve-btn').title = missing ? 'Choose a date for every block first' : '';
     el('oa-changes-btn').disabled = false;
   }
@@ -3805,8 +3800,8 @@
   }
 
   el('oa-close-btn').onclick = closeOutreachCard;
-  el('oa-approve-btn').onclick = () => oaSave({ OR_Approved: 'Yes', OR_ApprovedOn: new Date().toISOString() }, 'close');
-  el('oa-changes-btn').onclick = () => oaSave({ OR_Approved: 'Changed' }, 'close');
+  el('oa-approve-btn').onclick = () => oaSave({ OR_ApprovalStatus: 'Approved', OR_ApprovedOn: new Date().toISOString() }, 'close');
+  el('oa-changes-btn').onclick = () => oaSave({ OR_ApprovalStatus: 'Needs Revisions' }, 'close');
   el('oa-overlay').addEventListener('click', e => { if (e.target === el('oa-overlay')) closeOutreachCard(); });
   let oaSearchTimer = null;
   el('oa-search').addEventListener('input', e => {

@@ -1182,6 +1182,7 @@
         <label>Date inquired / spoken to</label>
         <input type="date" id="f-inquirydate">
       </div>
+      <div id="top-outreach-status" style="display:none;"></div>
     </div>
 
     <div class="section-divider" id="type-fields-divider">Program details</div>
@@ -2313,10 +2314,12 @@
     container.appendChild(mk('div', 'ol-total ol-full', 'ol-total'));
     if (altField) { const row = buildFieldRow(altField, record); row.classList.add('ol-full'); container.appendChild(row); }
     if (gradeField) { const row = buildFieldRow(gradeField, record); row.classList.add('ol-full'); container.appendChild(row); }
-    const h3 = mk('div', 'subsection-divider ol-full'); h3.textContent = 'Status';
-    container.appendChild(h3);
-
-    const apRow = mk('div', 'form-row ol-full');
+    // The Outreach status (and the Sent box under it) lives in the top section with the school name,
+    // team member and the rest, in the empty slot beside "Date inquired".
+    const topSlot = el('top-outreach-status');
+    topSlot.innerHTML = '';
+    topSlot.style.display = 'block';
+    const apRow = mk('div', 'form-row');
     const lab = document.createElement('label'); lab.textContent = 'Outreach status';
     const sel = mk('select', '', 'ol-approved');
     STAGE_OPTIONS.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
@@ -2342,7 +2345,7 @@
     };
     sel.addEventListener('change', syncSent); cb.addEventListener('change', syncSent);
     syncSent();
-    container.appendChild(apRow);
+    topSlot.appendChild(apRow);
     legacyStudents = record && record.OR_NumStudents ? Number(record.OR_NumStudents) || 0 : 0;
     drawItems();
   }
@@ -2454,6 +2457,8 @@
     closeTimePopover();
     const container = el('type-fields-container');
     container.innerHTML = '';
+    el('top-outreach-status').innerHTML = '';
+    el('top-outreach-status').style.display = 'none';
     const fields = TYPE_FIELDS[type] || [];
     el('type-fields-divider').style.display = fields.length ? 'block' : 'none';
 

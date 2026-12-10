@@ -1414,6 +1414,11 @@
     ]
   };
 
+  // Outreach is laid out in its own order (contact info, then dates and programs, then status, then bookkeeping),
+  // so it has its own section lists. Program, start times and the student total are worked out from the date blocks.
+  const OUTREACH_CONTACT_KEYS = ['OR_PrimaryContact', 'OR_PrimaryNumber', 'OR_PrimaryEmail', 'OR_SchoolDistrict', 'Title1', 'OR_Address'];
+  const OUTREACH_BOOKKEEPING_KEYS = ['OR_CartNum', 'UsingSFO', 'ASCARName', 'ASCAREmail'];
+
   let scriptUrl = localStorage.getItem(LS_URL_KEY) || '';
   const LS_REPS_SEEN_KEY = 'gst_reps_added_seen';
   let savedReps = JSON.parse(localStorage.getItem(LS_REPS_KEY) || 'null');
@@ -2298,7 +2303,7 @@
     return Array.from(set).sort();
   }
 
-  function renderOutreachExtras(container, record, altField) {
+  function renderOutreachExtras(container, record, altField, gradeField) {
     olItems = getLineItems(record);
 
     const mk = (tag, cls, id) => { const n = document.createElement(tag); if (cls) n.className = cls; if (id) n.id = id; return n; };
@@ -2307,6 +2312,7 @@
     container.appendChild(mk('div', 'ol-full', 'ol-items'));
     container.appendChild(mk('div', 'ol-total ol-full', 'ol-total'));
     if (altField) { const row = buildFieldRow(altField, record); row.classList.add('ol-full'); container.appendChild(row); }
+    if (gradeField) { const row = buildFieldRow(gradeField, record); row.classList.add('ol-full'); container.appendChild(row); }
     const h3 = mk('div', 'subsection-divider ol-full'); h3.textContent = 'Status';
     container.appendChild(h3);
 
@@ -2432,12 +2438,14 @@
       html += '</div>';
     }
     const items = normList(getLineItems(record));
+    const grade = cleanTextValue(record.OR_GradeLevel);
+    if (!items.length && grade) html += '<div class="view-section-title">Dates and programs</div><div class="view-grid">' + vField('Grade level', grade) + '</div>';
     if (items.length) {
       html += '<div class="view-section-title">Dates and programs</div><div class="view-grid"><div class="view-field full"><table class="ol-view-table"><tr><th>Date</th><th>Alternates</th><th>Program</th><th>Sessions (time, headcount)</th></tr>';
       items.forEach(it => {
         html += `<tr><td>${it.date ? escapeHtml(fmtDateShort(it.date)) : '—'}</td><td>${it.alternates.length ? escapeHtml(it.alternates.map(fmtDateTiny).join(', ')) : '—'}</td><td>${escapeHtml(it.program || '—')}</td><td>${it.sessions.length ? it.sessions.map(x => escapeHtml((x.time || '—') + (x.headcount ? ' (' + x.headcount + ')' : ''))).join('<br>') : '—'}</td></tr>`;
       });
-      html += '</table></div></div>';
+      html += '</table></div>' + (grade ? vField('Grade level', grade) : '') + '</div>';
     }
     return html;
   }
@@ -2465,9 +2473,14 @@
     } else if (type === 'Outreach') {
       // Program and start times now come from the date/program blocks below, and the flexible
       // note sits with the requested dates, so none of those three show up in this plain list.
-      fields.filter(f => !f.derived && !f.autoTotal && f.key !== 'OR_AlternateDates')
-        .forEach(f => container.appendChild(buildFieldRow(f, record)));
-      renderOutreachExtras(container, record, fields.find(f => f.key === 'OR_AlternateDates'));
+      const byKey = {};
+      fields.forEach(f => { byKey[f.key] = f; });
+      const heading = title => { const h = document.createElement('div'); h.className = 'subsection-divider'; h.textContent = title; container.appendChild(h); };
+      heading('Contact Info');
+      OUTREACH_CONTACT_KEYS.forEach(k => { if (byKey[k]) container.appendChild(buildFieldRow(byKey[k], record)); });
+      renderOutreachExtras(container, record, byKey.OR_AlternateDates, byKey.OR_GradeLevel);
+      heading('Bookkeeping');
+      OUTREACH_BOOKKEEPING_KEYS.forEach(k => { if (byKey[k]) container.appendChild(buildFieldRow(byKey[k], record)); });
     } else {
       fields.forEach(f => container.appendChild(buildFieldRow(f, record)));
     }
@@ -2691,7 +2704,10 @@
     }
 
     const fields = TYPE_FIELDS[type] || [];
-    const sections = TYPE_SECTIONS[type];
+    const sections = type === 'Outreach' ? [
+      { title: 'Contact Info', keys: OUTREACH_CONTACT_KEYS },
+      { title: 'Bookkeeping', keys: OUTREACH_BOOKKEEPING_KEYS, includeNotes: true }
+    ] : TYPE_SECTIONS[type];
 
     if (sections) {
       const byKey = {};

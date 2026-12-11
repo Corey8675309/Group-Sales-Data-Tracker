@@ -1161,6 +1161,7 @@
           <option>Not Interested</option>
         </select>
       </div>
+      <div id="top-contact-slot" style="display:contents;"></div>
       <div class="form-row">
         <label>Team member</label>
         <select id="f-rep"></select>
@@ -2459,11 +2460,20 @@
     container.innerHTML = '';
     el('top-outreach-status').innerHTML = '';
     el('top-outreach-status').style.display = 'none';
+    el('top-contact-slot').innerHTML = '';
     const fields = TYPE_FIELDS[type] || [];
     el('type-fields-divider').style.display = fields.length ? 'block' : 'none';
 
     const sections = TYPE_SECTIONS[type];
-    if (sections) {
+    if (type === 'Birthday') {
+      // Birthdays are short, so the contact fields sit right under the guest name at the top,
+      // and only the cart # is left for the bottom.
+      el('type-fields-divider').style.display = 'none';
+      const slot = el('top-contact-slot');
+      fields.filter(f => f.key !== 'BD_CartNum').forEach(f => slot.appendChild(buildFieldRow(f, record)));
+      const h = document.createElement('div'); h.className = 'subsection-divider'; h.textContent = 'Bookkeeping'; container.appendChild(h);
+      fields.filter(f => f.key === 'BD_CartNum').forEach(f => container.appendChild(buildFieldRow(f, record)));
+    } else if (sections) {
       const byKey = {};
       fields.forEach(f => { byKey[f.key] = f; });
       sections.forEach(section => {
@@ -2698,7 +2708,7 @@
     if (record.Status === 'Calendly Call' && record.CallTime) {
       html += vField('Call time', record.CallTime);
     }
-    html += vField('Headcount', computeHeadcount(record));
+    if (type !== 'Birthday') html += vField('Headcount', computeHeadcount(record));
     html += '</div>';
 
     let showedLineItems = false;

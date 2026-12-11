@@ -1315,7 +1315,7 @@
   };
   const TYPE_DESCRIPTIONS = {
     'Field Trip': 'School visits — transportation, lunch, chaperones, IMAX add-on.',
-    'Birthday': 'Party bookings — theme, add-ons, goody bags.',
+    'Birthday': 'Party bookings: contact info and cart #.',
     'Outreach': 'Off-site / community programs.'
   };
 
@@ -1368,15 +1368,11 @@
       { key: 'ASCARName', label: 'ASCAR name' },
       { key: 'ASCAREmail', label: 'ASCAR email' }
     ],
+    // Birthdays are kept deliberately light: contact info and a cart #. Party details (type, theme,
+    // headcount and so on) aren't tracked here. Old values in those Sheet columns are left alone.
     'Birthday': [
       { key: 'BD_ContactNumber', label: 'Contact number' },
       { key: 'BD_ContactEmail', label: 'Contact email' },
-      { key: 'BD_PartyType', label: 'Party type' },
-      { key: 'BD_PartyTime', label: 'Party time' },
-      { key: 'BD_Theme', label: 'Theme' },
-      { key: 'BD_AddOns', label: 'Add-ons' },
-      { key: 'BD_GoodyBags', label: 'Goody bags' },
-      { key: 'BD_KidNameAge', label: 'Birthday kid name and age' },
       { key: 'BD_CartNum', label: 'Cart #' }
     ],
     'Outreach': [
@@ -1412,6 +1408,10 @@
       { title: 'Transportation Info', keys: ['FT_ArrivalTime', 'FT_DepartureTime', 'FT_Transportation', 'FT_TransportationNumber'] },
       { title: 'Optional Add-Ons', keys: ['FT_Lunch', 'FT_Classes', 'FT_IMAX'] },
       { title: 'Bookkeeping', keys: ['FT_CartNum', 'FT_PurchaseOrder', 'UsingSFO', 'ASCARName', 'ASCAREmail'], includeNotes: true }
+    ],
+    'Birthday': [
+      { title: 'Contact Info', keys: ['BD_ContactNumber', 'BD_ContactEmail'] },
+      { title: 'Bookkeeping', keys: ['BD_CartNum'], includeNotes: true }
     ]
   };
 
